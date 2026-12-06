@@ -40,13 +40,31 @@ exports.main = async (event) => {
 
     const transaction = await db.startTransaction()
     try {
+      const txReservation = await transaction.collection(COL.RESERVATIONS).doc(r._id).get()
+      const current = txReservation.data
+      if (current.openid !== openid || current.seatId !== r.seatId || current.status !== 'booked') {
+        throw new BizError('STATUS_INVALID', '预约状态或座位归属已变化，请刷新后重试')
+      }
+      if (now > current.checkInDeadline || now > current.endTs) {
+        throw new BizError('CHECKIN_EXPIRED', '已超过签到时间或预约时段已结束')
+      }
+      const txSeat = await transaction.collection(COL.SEATS).doc(current.seatId).get()
+      const seat = txSeat.data
+      const boundReserved = seat.status === 'reserved' && seat.currentReservationId === current._id
+      const freeUnbound = seat.status === 'free' && !seat.currentReservationId
+      if (!boundReserved && !freeUnbound) {
+        throw new BizError('SEAT_UNAVAILABLE', '座位当前状态不允许签到，请联系馆员处理')
+      }
       const changed = await transaction.collection(COL.RESERVATIONS)
-        .where({ _id: r._id, openid, status: 'booked' })
+        .where({ _id: current._id, openid, seatId: current.seatId, status: 'booked' })
         .update({ data: { status: 'checked_in', checkInAt: now } })
       if (!changed.stats || changed.stats.updated !== 1) throw new BizError('STATUS_INVALID', '预约状态已变化，请刷新后重试')
-      await transaction.collection(COL.SEATS).doc(r.seatId).update({
-        data: { status: 'occupied', currentReservationId: r._id, updatedAt: now }
-      })
+      const seatChanged = await transaction.collection(COL.SEATS)
+        .where({ _id: seat._id, status: seat.status, currentReservationId: seat.currentReservationId || '' })
+        .update({ data: { status: 'occupied', currentReservationId: current._id, updatedAt: now } })
+      if (!seatChanged.stats || seatChanged.stats.updated !== 1) {
+        throw new BizError('SEAT_UNAVAILABLE', '座位刚被其他操作变更，请刷新后重试')
+      }
       await transaction.commit()
     } catch (err) {
       await transaction.rollback().catch(() => {})

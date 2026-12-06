@@ -7,21 +7,37 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
-    name: 静态自检
+    name: 静态自检与业务测试
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
+        with:
+          # 使用事件对应的分支/PR 引用，避免临时 SHA 尚未成为远程引用时 Checkout 失败。
+          ref: ${{ github.ref }}
+          fetch-depth: 1
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '24'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
 
       - name: Validate project structure
-        run: node scripts/validate.js
+        run: npm run validate
 
       - name: Check JavaScript syntax
         run: |
@@ -29,7 +45,18 @@ jobs:
           | xargs -0 -n1 node --check
 
       - name: Run business logic tests
-        run: npm test
+        run: |
+          set -o pipefail
+          node --test --test-reporter=tap tests/*.test.js | tee test-results.tap
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: test-results-${{ github.run_id }}
+          path: test-results.tap
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Check JSON strictness
         run: |

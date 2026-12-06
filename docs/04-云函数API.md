@@ -41,6 +41,8 @@
 - 入参：`{ seatId, date: 'YYYY-MM-DD', startMinutes: 540, endMinutes: 660, requestId? }`
 - 返回：`{ reservationId, signCode, seatCode, startClock, endClock, idempotent? }`
 - 校验链：用户资格 → 真实日期与整数时段 → 日期范围 → 开放时段 → 时长与粒度 → 历史冲突检查 → 事务内每日计数、槽位锁、预约与用户统计。`requestId` 可选，用于重复提交幂等。
+- 每日次数按预约创建日期（UTC+8）统计，取消仍计入；无计数器时先统计当天历史预约，再以历史数量 + 1 初始化。
+- 槽位锁通过 `add()` 自定义 `_id` 创建，重复写入返回 `CONFLICT`；`set()` 不用于唯一性约束。事务失败整体回滚。
 
 ### `reservation-cancel`
 - 入参：`{ reservationId }`；返回 `{ cancelled: true }`。仅 `booked` 可取消。
@@ -48,7 +50,8 @@
 ### `check-in`
 - 入参：`{ reservationId }` **或** `{ signCode }`
 - 返回：`{ seatCode, areaName, checkInAt }`
-- 校验：归属、`booked` 状态、`now <= checkInDeadline`、`now <= endTs`。
+- 校验：归属、`booked` 状态、`now <= checkInDeadline`、`now <= endTs`；事务内复核预约与座位归属。
+- 座位仅允许 `reserved + currentReservationId 匹配` 或 `free + 无绑定预约` 进入 `occupied`；维修、现场占用、暂离、其他预约绑定均返回 `SEAT_UNAVAILABLE`。
 
 ### `leave-temp` / `resume-seat` / `finish-seat`
 - 入参均为 `{ reservationId }`
@@ -76,7 +79,7 @@
 | `list` | `status: 'active'/'all'/具体状态, limit` | `{ list, serverTime }` |
 | `patrol` | — | `{ tempList, pendingList, walkInList, freeList, rules, serverTime }` |
 | `forceRelease` | `reservationId` | `{ released, seatCode }` |
-| `manualCheckIn` | `reservationId, reason?, requestId?` | `{ seatCode }`；与普通签到使用相同时间校验，操作写入审计日志 |
+| `manualCheckIn` | `reservationId, reason?, requestId?` | `{ seatCode }`；事务内复核管理员角色，并使用与普通签到相同的座位状态校验，操作写入审计日志 |
 | `markWalkIn` / `releaseWalkIn` | `seatId` | `{ updated: true }` |
 
 ### `admin-stats`

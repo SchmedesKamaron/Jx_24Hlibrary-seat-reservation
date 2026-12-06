@@ -1,6 +1,6 @@
 # 24 小时图书馆座位实时查询与线上预约小程序
 
-> 一个可直接导入微信开发者工具、可直接推送到 GitHub 的**完整源码工程**：微信原生小程序（读者端 ＋ 馆员管理端）＋ 微信云开发后端（17 个云函数、8 个数据集合、定时清理任务）。
+> 一个可直接导入微信开发者工具、可直接推送到 GitHub 的**完整源码工程**：微信原生小程序（读者端 ＋ 馆员管理端）＋ 微信云开发后端（17 个云函数、10 个数据集合、定时清理任务）。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Validate](https://github.com/SchmedesKamaron/Jx_24Hlibrary-seat-reservation/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SchmedesKamaron/Jx_24Hlibrary-seat-reservation/actions/workflows/ci.yml)
@@ -63,7 +63,7 @@ graph TB
     F2[管理端云函数 6 个]
     T[release-timer 定时清理<br/>每 5 分钟]
     I[init-database 初始化]
-    DB[(云数据库 8 集合)]
+    DB[(云数据库 10 集合)]
   end
   U -->|wx.cloud.callFunction| F1
   A -->|wx.cloud.callFunction + 角色校验| F2
@@ -83,8 +83,18 @@ graph TB
 | 后端 | 微信云开发 `wx-server-sdk` 云函数 + 云数据库 | 无需自购服务器；源码完全自包含，任何人 clone 后绑定自己的云环境即可运行 |
 | 云环境 ID | `wx.cloud.DYNAMIC_CURRENT_ENV` | 源码中**不硬编码任何环境 ID / 密钥**，便于开源分发 |
 | 身份 | `cloud.getWXContext().OPENID` | 无需维护账号密码；数据按 openid 隔离 |
-| 并发控制 | 条件更新 `where({_id, status:'free'}).update()` + 失败回滚 | 防止同一座位被并发重复预约 |
+| 并发控制 | 事务内 `add()` 自定义 `_id` 建立槽位锁与每日计数器，条件更新座位状态，失败整体回滚 | `set()` 会被覆盖，因此不用作唯一性锁；重复 `_id` 写入返回冲突 |
 | 定时清理 | 云函数定时触发器（7 位 cron） | 逾期未签到、暂离超时、使用到期自动释放 |
+
+### 预约并发控制
+
+1. 槽位 ID 为 `slot_` 开头的 SHA-1 确定性标识，由座位、目标日期和槽位分钟组成。
+2. 事务内使用 `add({ data: { _id, ... } })` 创建锁；CloudBase 对重复 `_id` 返回 `DATABASE_DUPLICATE_WRITE`，不会覆盖已有锁。
+3. 每日计数器同样使用 `add()` 创建，按预约创建日期统计；无计数器时先统计当天历史预约，并以 `历史数量 + 1` 初始化。
+4. 槽位锁、计数器、预约记录和用户统计在同一事务中提交；任意一步失败都会回滚，取消 / 结束 / 定时释放再删除对应槽位锁。
+5. 座位物理状态仅在预约当前或即将开始时更新，并使用 `status + currentReservationId` 条件更新，避免覆盖维修、现场占用或其他预约。
+
+> Mock 测试验证业务逻辑，但不能证明真实数据库的并发行为。上线前必须在独立 CloudBase 环境执行 `npm run test:integration`，具体见部署指南。
 
 ---
 
@@ -113,6 +123,10 @@ library-seat-reservation/
 ├── scripts/
 │   ├── validate.js              # 工程静态自检（无需安装依赖）
 │   └── generate-tab-icons.py    # 复现 tabBar 图标
+├── tests/
+│   ├── reservation.test.js      # 业务逻辑与模拟并发测试
+│   ├── helpers/mock-cloud.js    # 模拟 CloudBase 语义
+│   └── integration/             # 真实 CloudBase 集成测试（需独立环境）
 ├── .github/                     # Issue / PR 模板 + CI
 ├── project.config.json          # 微信开发者工具工程配置
 ├── README.md / LICENSE / CHANGELOG.md / CONTRIBUTING.md
@@ -138,7 +152,7 @@ library-seat-reservation/
 2. **填写 AppID**：编辑 `project.config.json` 的 `appid`，替换 `touristappid`。
 3. **开通云开发**：开发者工具顶部「云开发」→ 开通 → 创建环境。`app.js` 使用 `DYNAMIC_CURRENT_ENV`，会自动绑定当前环境，无需改代码。
 4. **部署云函数**：在 `cloudfunctions/` 下**逐个**右键 →「上传并部署：云端安装依赖」。共 17 个；`release-timer` 上传后会在云端按 `config.json` 注册每 5 分钟的定时触发器。
-5. **初始化数据**：在云开发控制台调用 `init-database` 云函数（幂等），将创建 8 个集合、默认规则、3 个分区、30 个示例席位与 2 篇公告。然后编译预览即可。
+5. **初始化数据**：在云开发控制台调用 `init-database` 云函数（幂等），将创建 10 个集合、默认规则、3 个分区、30 个示例席位与 2 篇公告。然后编译预览即可。
 
 > 详细步骤、管理员配置、常见错误码见 [docs/05-部署指南.md](docs/05-部署指南.md)。
 
@@ -156,7 +170,7 @@ library-seat-reservation/
 | 时段粒度 | 30 分钟 | 开始时间按此切分 |
 | 单次最长时长 | 240 分钟 | 4 小时 |
 | 开放时段 | 00:00 — 24:00 | 24 小时空间 |
-| 每人每日预约上限 | 2 次 | 取消的预约仍计入当日次数 |
+| 每人每日预约上限 | 2 次 | 按预约创建日期（UTC+8）统计，取消的预约仍计入当日次数 |
 | 签到宽限 | 15 分钟 | 逾期未签到自动释放并记爽约 |
 | **暂离座位保留** | **50 分钟** | 与函件所述馆内现行制度一致 |
 | 触发限制的累计爽约 | 3 次 | 达到后自动限制 |
@@ -222,10 +236,19 @@ git push -u origin main
 ## 九、自检与 CI
 
 ```bash
-node scripts/validate.js
+npm ci
+npm run check
 ```
 
-脚本检查：JSON 严格性、`app.json.pages` 四件套完整性、`tabBar` 图标真实存在、组件引用可解析、17 个云函数的 `index.js` / `package.json` / `exports.main` / `DYNAMIC_CURRENT_ENV`、必需交付物齐全。GitHub Actions（`.github/workflows/ci.yml`）在 push 与 PR 时自动执行同一脚本。
+脚本检查：JSON 严格性、`app.json.pages` 四件套完整性、`tabBar` 图标真实存在、组件引用可解析、17 个云函数的 `index.js` / `package.json` / `exports.main` / `DYNAMIC_CURRENT_ENV`、必需交付物齐全，并运行 27 项业务自动化测试。GitHub Actions（`.github/workflows/ci.yml`）在 push 与 PR 时自动执行静态检查、语法检查和测试，并上传 TAP 测试结果。
+
+真实 CloudBase 集成测试默认不在 CI 中运行，避免访问生产数据：
+
+```bash
+npm run test:integration
+```
+
+运行前须设置 `CLOUDBASE_ENV_ID`、`CLOUDBASE_SECRET_ID`、`CLOUDBASE_SECRET_KEY` 和 `I_UNDERSTAND_TEST_ENV=1`。脚本会拒绝非空测试环境，覆盖同座位并发、不同座位并发、请求幂等、事务回滚、预约 / 取消竞争和维修状态签到。
 
 ---
 

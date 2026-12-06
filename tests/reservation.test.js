@@ -261,3 +261,187 @@ test('预约创建中途失败时事务完整回滚', async () => {
   assert.equal(Object.keys(mock.data.dailyBookingCounters).length, 0)
   assert.equal(mock.data.seats.s1.status, 'free')
 })
+
+test('Mock set 为覆盖语义，add 自定义 _id 才拒绝重复创建', async () => {
+  const mock = setup()
+  await mock.db.collection('test').doc('same').set({ data: { value: 1 } })
+  await mock.db.collection('test').doc('same').set({ data: { value: 2 } })
+  assert.equal(mock.data.test.same.value, 2)
+  await mock.db.collection('test').add({ data: { _id: 'same', value: 3 } }).then(
+    () => assert.fail('重复 add 应失败'),
+    (err) => assert.match(err.message, /duplicate/)
+  )
+  assert.equal(mock.data.test.same.value, 2)
+})
+
+test('两个不同用户并发预约同一座位时段只允许一个成功且无残留写入', async () => {
+  const mock = setup({
+    users: [
+      { _id: 'u1', openid: 'openid-a', role: 'reader', blacklisted: false },
+      { _id: 'u2', openid: 'openid-b', role: 'reader', blacklisted: false }
+    ]
+  })
+  const create = load('reservation-create', mock)
+  const results = await Promise.all([
+    mock.runAs('openid-a', () => create.main(booking({ startMinutes: 960, endMinutes: 1020, requestId: 'a' }))),
+    mock.runAs('openid-b', () => create.main(booking({ startMinutes: 960, endMinutes: 1020, requestId: 'b' })))
+  ])
+  assert.equal(results.filter((r) => r.ok).length, 1)
+  assert.equal(Object.keys(mock.data.reservations).length, 1)
+  assert.equal(Object.keys(mock.data.seatSlotLocks).length, 2)
+  const winner = results.find((r) => r.ok).data.reservationId
+  assert.ok(Object.values(mock.data.seatSlotLocks).every((lock) => lock.reservationId === winner))
+  assert.equal(Object.values(mock.data.dailyBookingCounters).reduce((sum, item) => sum + item.count, 0), 1)
+})
+
+test('两个用户并发预约不同座位均可成功', async () => {
+  const mock = setup({
+    users: [
+      { _id: 'u1', openid: 'openid-a', role: 'reader', blacklisted: false },
+      { _id: 'u2', openid: 'openid-b', role: 'reader', blacklisted: false }
+    ],
+    seats: [
+      { _id: 's1', code: 'A-01', areaId: 'a1', status: 'free', currentReservationId: '' },
+      { _id: 's2', code: 'A-02', areaId: 'a1', status: 'free', currentReservationId: '' }
+    ]
+  })
+  const create = load('reservation-create', mock)
+  const results = await Promise.all([
+    mock.runAs('openid-a', () => create.main(booking({ requestId: 'a' }))),
+    mock.runAs('openid-b', () => create.main(booking({ seatId: 's2', requestId: 'b' })))
+  ])
+  assert.equal(results.every((r) => r.ok), true)
+  assert.equal(Object.keys(mock.data.reservations).length, 2)
+})
+
+test('每日次数按创建日期统计，预约未来日期不能绕过上限', async () => {
+  const mock = setup({
+    reservations: [
+      { _id: 'old-target', openid: 'openid-user', seatId: 's1', date: '2026-12-07', status: 'cancelled', createdAt: NOW - 1000 },
+      { _id: 'old-created', openid: 'openid-user', seatId: 's1', date: '2026-12-06', status: 'finished', createdAt: NOW - 86400000 }
+    ]
+  })
+  const create = load('reservation-create', mock)
+  const first = await create.main(booking({ date: '2026-12-07', startMinutes: 960, endMinutes: 1020, requestId: 'tomorrow' }))
+  assert.equal(first.ok, true)
+  const second = await create.main(booking({ date: '2026-12-08', startMinutes: 960, endMinutes: 1020, requestId: 'day-after' }))
+  assert.equal(second.ok, false)
+  assert.equal(second.code, 'DAILY_LIMIT')
+  const counter = Object.values(mock.data.dailyBookingCounters)[0]
+  assert.equal(counter.date, '2026-12-06')
+  assert.equal(counter.count, 2)
+})
+
+test('无计数器历史预约已达上限时拒绝预约且不创建计数器', async () => {
+  const mock = setup({
+    reservations: [0, 1].map((i) => ({
+      _id: 'history-' + i, openid: 'openid-user', seatId: 's1', date: '2026-12-06',
+      status: 'cancelled', createdAt: NOW - (i + 1) * 1000
+    }))
+  })
+  const create = load('reservation-create', mock)
+  const result = await create.main(booking())
+  assert.equal(result.ok, false)
+  assert.equal(result.code, 'DAILY_LIMIT')
+  assert.equal(Object.keys(mock.data.dailyBookingCounters).length, 0)
+  assert.equal(Object.keys(mock.data.reservations).length, 2)
+})
+
+test('旧版本漏算历史的计数器不会继续绕过每日上限', async () => {
+  const crypto = require('node:crypto')
+  const counterId = 'daily_' + crypto.createHash('sha1').update('openid-user|2026-12-06').digest('hex').slice(0, 32)
+  const mock = setup({
+    reservations: [0, 1].map((i) => ({
+      _id: 'history-' + i, openid: 'openid-user', seatId: 's1', date: '2026-12-06',
+      status: 'cancelled', createdAt: NOW - (i + 1) * 1000
+    })),
+    dailyBookingCounters: [{ _id: counterId, openid: 'openid-user', date: '2026-12-06', count: 1 }]
+  })
+  const result = await load('reservation-create', mock).main(booking())
+  assert.equal(result.ok, false)
+  assert.equal(result.code, 'DAILY_LIMIT')
+  assert.equal(mock.data.dailyBookingCounters[counterId].count, 1)
+})
+
+test('同一用户不同座位并发初始化计数器不会丢失历史计数', async () => {
+  const mock = setup({
+    seats: [
+      { _id: 's1', code: 'A-01', areaId: 'a1', status: 'free', currentReservationId: '' },
+      { _id: 's2', code: 'A-02', areaId: 'a1', status: 'free', currentReservationId: '' }
+    ],
+    reservations: [{
+      _id: 'history', openid: 'openid-user', seatId: 's1', date: '2026-12-06',
+      status: 'cancelled', createdAt: NOW - 1000
+    }]
+  })
+  const create = load('reservation-create', mock)
+  const results = await Promise.all([
+    create.main(booking({ startMinutes: 960, endMinutes: 1020, requestId: 'counter-a' })),
+    create.main(booking({ seatId: 's2', startMinutes: 960, endMinutes: 1020, requestId: 'counter-b' }))
+  ])
+  assert.equal(results.filter((r) => r.ok).length, 1)
+  assert.equal(results.filter((r) => !r.ok && r.code === 'DAILY_LIMIT').length, 1)
+  assert.equal(Object.values(mock.data.dailyBookingCounters)[0].count, 2)
+})
+
+function checkInFixture(seatStatus, currentReservationId) {
+  return {
+    users: [{ _id: 'u1', openid: 'openid-user', role: 'reader', blacklisted: false }],
+    seats: [{ _id: 's1', code: 'A-01', areaId: 'a1', status: seatStatus, currentReservationId }],
+    reservations: [{
+      _id: 'r-checkin', openid: 'openid-user', seatId: 's1', seatCode: 'A-01', status: 'booked',
+      startMinutes: 840, endMinutes: 900, startTs: NOW - 60000, endTs: NOW + 3600000,
+      checkInDeadline: NOW + 840000, date: '2026-12-06', slotMinutes: 30
+    }]
+  }
+}
+
+test('读者签到不能覆盖维修状态', async () => {
+  const mock = setup(checkInFixture('maintenance', 'r-checkin'))
+  const result = await load('check-in', mock).main({ reservationId: 'r-checkin' })
+  assert.equal(result.ok, false)
+  assert.equal(result.code, 'SEAT_UNAVAILABLE')
+  assert.equal(mock.data.reservations['r-checkin'].status, 'booked')
+  assert.equal(mock.data.seats.s1.status, 'maintenance')
+})
+
+test('读者签到拒绝预约与座位绑定不一致', async () => {
+  const mock = setup(checkInFixture('reserved', 'other-reservation'))
+  const result = await load('check-in', mock).main({ reservationId: 'r-checkin' })
+  assert.equal(result.ok, false)
+  assert.equal(result.code, 'SEAT_UNAVAILABLE')
+  assert.equal(mock.data.reservations['r-checkin'].status, 'booked')
+})
+
+test('提前签到允许从未绑定且空闲的座位进入使用中', async () => {
+  const mock = setup(checkInFixture('free', ''))
+  const result = await load('check-in', mock).main({ reservationId: 'r-checkin' })
+  assert.equal(result.ok, true)
+  assert.equal(mock.data.seats.s1.status, 'occupied')
+  assert.equal(mock.data.seats.s1.currentReservationId, 'r-checkin')
+})
+
+test('管理员协助签到同样不能覆盖维修状态', async () => {
+  const fixture = checkInFixture('maintenance', 'r-checkin')
+  fixture.users.push({ _id: 'admin', openid: 'openid-admin', role: 'admin' })
+  const mock = setup(fixture)
+  const result = await mock.runAs('openid-admin', () => load('admin-order', mock).main({
+    action: 'manualCheckIn', reservationId: 'r-checkin', reason: '测试'
+  }))
+  assert.equal(result.ok, false)
+  assert.equal(result.code, 'SEAT_UNAVAILABLE')
+  assert.equal(mock.data.reservations['r-checkin'].status, 'booked')
+  assert.equal(mock.data.seats.s1.status, 'maintenance')
+})
+
+test('管理员协助签到校验通过后更新座位并记录操作者', async () => {
+  const fixture = checkInFixture('reserved', 'r-checkin')
+  fixture.users.push({ _id: 'admin', openid: 'openid-admin', role: 'admin' })
+  const mock = setup(fixture)
+  const result = await mock.runAs('openid-admin', () => load('admin-order', mock).main({
+    action: 'manualCheckIn', reservationId: 'r-checkin', reason: '读者不会操作'
+  }))
+  assert.equal(result.ok, true)
+  assert.equal(mock.data.seats.s1.status, 'occupied')
+  assert.equal(mock.data.reservations['r-checkin'].manualCheckInBy, 'openid-admin')
+})

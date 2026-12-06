@@ -1,4 +1,4 @@
-// 微信云开发云函数：创建预约。关键写入使用事务，时段冲突使用确定性槽位锁保证并发安全。
+// 微信云开发云函数：创建预约。事务内通过 add() 自定义 _id 建立不可覆盖的槽位锁与计数器。
 const cloud = require('wx-server-sdk')
 const crypto = require('crypto')
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
@@ -19,6 +19,9 @@ const fail = (code, message) => ({ ok: false, code, message })
 class BizError extends Error {
   constructor(code, message) { super(message); this.code = code }
 }
+class TransactionConflict extends Error {
+  constructor() { super('transaction conflict'); this.code = 'TRANSACTION_CONFLICT' }
+}
 
 function getOpenid() { return cloud.getWXContext().OPENID || '' }
 function pad(n) { return n < 10 ? '0' + n : '' + n }
@@ -37,6 +40,14 @@ function slotTs(date, minutes) {
 }
 function hash(value) { return crypto.createHash('sha1').update(String(value)).digest('hex').slice(0, 32) }
 function lockId(seatId, date, minute) { return 'slot_' + hash(seatId + '|' + date + '|' + minute) }
+function isDuplicate(err) {
+  const text = [err && err.message, err && err.code, err && err.errCode, err && err.errMsg].join(' ')
+  return /duplicate|already exist|document exist/i.test(text)
+}
+function isTransactionConflict(err) {
+  const text = [err && err.message, err && err.code, err && err.errCode, err && err.errMsg].join(' ')
+  return /TRANSACTION_CONFLICT|WRITE_CONFLICT|transaction.*conflict|write conflict/i.test(text)
+}
 function isValidDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   const ts = Date.parse(value + 'T00:00:00+08:00')
@@ -108,6 +119,13 @@ async function findByIdempotentRequest(openid, requestId) {
   return res.data
 }
 
+function publicReservation(r, idempotent) {
+  return {
+    reservationId: r._id, signCode: r.signCode, seatCode: r.seatCode,
+    startClock: r.startClock, endClock: r.endClock, idempotent: !!idempotent
+  }
+}
+
 exports.main = async (event) => {
   try {
     const openid = getOpenid()
@@ -116,12 +134,7 @@ exports.main = async (event) => {
     const rules = await getRules()
     const requestId = event && event.requestId ? String(event.requestId).trim().slice(0, 64) : ''
     const existing = await findByIdempotentRequest(openid, requestId)
-    if (existing) {
-      return ok({
-        reservationId: existing._id, signCode: existing.signCode, seatCode: existing.seatCode,
-        startClock: existing.startClock, endClock: existing.endClock, idempotent: true
-      })
-    }
+    if (existing) return ok(publicReservation(existing, true))
 
     const slot = validateSlot(event, rules, now)
     const userRes = await db.collection(COL.USERS).where({ openid }).limit(1).get()
@@ -137,7 +150,6 @@ exports.main = async (event) => {
     if (seat.status === 'maintenance') return fail('SEAT_UNAVAILABLE', '该座位维护中，暂不可预约')
     if (seat.status === 'walk_in') return fail('SEAT_UNAVAILABLE', '该座位正在现场使用，暂不可预约')
 
-    // 兼容历史数据：事务槽位锁是并发控制的最终依据。
     const conflict = await db.collection(COL.RESERVATIONS)
       .where({ seatId: slot.seatId, status: _.in(ACTIVE_STATUS), startTs: _.lt(slot.endTs), endTs: _.gt(slot.startTs) })
       .count()
@@ -147,6 +159,7 @@ exports.main = async (event) => {
       ? 'req_' + hash(openid + '|' + requestId)
       : 'res_' + crypto.createHash('sha1').update(openid + '|' + now + '|' + Math.random()).digest('hex').slice(0, 32)
     const code = signCode6()
+    const creationDate = dateOf(now)
     const doc = {
       openid, readerName: user.nickName || '', slotMinutes: Number(rules.slotMinutes || 30),
       seatId: slot.seatId, seatCode: seat.code, areaId: seat.areaId, areaName: seat.areaName || '',
@@ -154,88 +167,113 @@ exports.main = async (event) => {
       startClock: clockOf(slot.startTs), endClock: clockOf(slot.endTs),
       startTs: slot.startTs, endTs: slot.endTs, checkInDeadline: slot.checkInDeadline,
       status: 'booked', source: 'online', signCode: code,
-      createdAt: now, checkInAt: 0, leaveAt: 0, leaveDeadline: 0,
+      createdAt: now, createdAtDay: creationDate, checkInAt: 0, leaveAt: 0, leaveDeadline: 0,
       finishAt: 0, cancelAt: 0, remark: '', requestId
     }
-    const transaction = await db.startTransaction()
-    let committed = false
-    try {
-      // 事务内复核资格与座位物理状态，避免读取后被其他请求修改。
-      const txUserRes = await transaction.collection(COL.USERS).doc(user._id).get()
-      const txUser = txUserRes.data
-      if (txUser.blacklisted && (!txUser.blacklistUntil || txUser.blacklistUntil > now)) {
-        throw new BizError('BLACKLISTED', '账号处于预约限制期，暂无法使用线上预约')
-      }
-      const txSeatRes = await transaction.collection(COL.SEATS).doc(slot.seatId).get()
-      if (txSeatRes.data.status === 'maintenance' || txSeatRes.data.status === 'walk_in') {
-        throw new BizError('SEAT_UNAVAILABLE', '该座位当前不可预约')
-      }
 
-      if (requestId) {
-        const duplicate = await transaction.collection(COL.RESERVATIONS).doc(reservationId).get().catch(() => null)
-        if (duplicate && duplicate.data) {
-          await transaction.rollback()
-          const r = duplicate.data
-          return ok({
-            reservationId: r._id, signCode: r.signCode, seatCode: r.seatCode,
-            startClock: r.startClock, endClock: r.endClock, idempotent: true
-          })
+    // CloudBase 事务写入冲突时整笔回滚；有限重试仅用于计数器首次初始化的竞争。
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const transaction = await db.startTransaction()
+      let committed = false
+      try {
+        const txUserRes = await transaction.collection(COL.USERS).doc(user._id).get()
+        const txUser = txUserRes.data
+        if (txUser.blacklisted && (!txUser.blacklistUntil || txUser.blacklistUntil > now)) {
+          throw new BizError('BLACKLISTED', '账号处于预约限制期，暂无法使用线上预约')
         }
-      }
+        const txSeatRes = await transaction.collection(COL.SEATS).doc(slot.seatId).get()
+        if (txSeatRes.data.status === 'maintenance' || txSeatRes.data.status === 'walk_in') {
+          throw new BizError('SEAT_UNAVAILABLE', '该座位当前不可预约')
+        }
 
-      // 取消预约仍计入当日次数；计数器与预约创建同一事务，防止并发绕过上限。
-      const today = dayStart(now)
-      const counterId = 'daily_' + hash(openid + '|' + slot.date)
-      const counterRef = transaction.collection(COL.DAILY_COUNTERS).doc(counterId)
-      const counterRes = await counterRef.get().catch(() => null)
-      let used = 0
-      if (counterRes && counterRes.data) {
-        used = Number(counterRes.data.count) || 0
-      } else {
+        if (requestId) {
+          const duplicate = await transaction.collection(COL.RESERVATIONS).where({ _id: reservationId }).limit(1).get()
+          if (duplicate.data.length) {
+            await transaction.rollback()
+            return ok(publicReservation(duplicate.data[0], true))
+          }
+        }
+
+        // 每日限制按预约创建日期（UTC+8）统计，取消记录仍计入；不按预约目标日期计数。
+        const today = dayStart(now)
+        const tomorrow = today + 86400000
+        const counterId = 'daily_' + hash(openid + '|' + creationDate)
+        const counterRef = transaction.collection(COL.DAILY_COUNTERS).doc(counterId)
+        const counterRes = await transaction.collection(COL.DAILY_COUNTERS).where({ _id: counterId }).limit(1).get()
         const countRes = await transaction.collection(COL.RESERVATIONS)
-          .where({ openid, createdAt: _.gte(today) }).count()
-        used = countRes.total || 0
-      }
-      if (used >= Number(rules.dailyMaxBookings || 2)) throw new BizError('DAILY_LIMIT', '已达到当日预约次数上限')
-      if (counterRes && counterRes.data) await counterRef.update({ data: { count: used + 1, updatedAt: now } })
-      else await counterRef.set({ data: { openid, date: slot.date, count: 1, createdAt: now, updatedAt: now } })
+          .where({ openid, createdAt: _.gte(today) })
+          .where({ createdAt: _.lt(tomorrow) }).count()
+        const historyUsed = countRes.total || 0
+        let used
+        if (counterRes.data.length) {
+          // 兼容旧版本可能漏算历史数量的计数器，取两者较大值并在后续写入中自愈。
+          used = Math.max(Number(counterRes.data[0].count) || 0, historyUsed)
+          if (used >= Number(rules.dailyMaxBookings || 2)) throw new BizError('DAILY_LIMIT', '已达到当日预约次数上限')
+          await counterRef.update({ data: { count: used + 1, updatedAt: now } })
+        } else {
+          used = historyUsed
+          if (used >= Number(rules.dailyMaxBookings || 2)) throw new BizError('DAILY_LIMIT', '已达到当日预约次数上限')
+          try {
+            // add() + 自定义 _id 才是 insert-only；重复 ID 必须报错，不能覆盖已有计数。
+            await transaction.collection(COL.DAILY_COUNTERS).add({
+              data: { _id: counterId, openid, date: creationDate, count: used + 1, createdAt: now, updatedAt: now }
+            })
+          } catch (err) {
+            if (!isDuplicate(err)) throw err
+            throw new TransactionConflict()
+          }
+        }
 
-      // 每个半小时槽位使用确定性文档 ID；重复 add/set 会直接冲突并回滚整个事务。
-      const slotSize = Number(rules.slotMinutes || 30)
-      for (let minute = slot.start; minute < slot.end; minute += slotSize) {
-        await transaction.collection(COL.SLOT_LOCKS).doc(lockId(slot.seatId, slot.date, minute)).set({
-          data: { seatId: slot.seatId, date: slot.date, minute, reservationId: reservationId || '', openid, createdAt: now }
-        })
-      }
+        const slotSize = Number(rules.slotMinutes || 30)
+        for (let minute = slot.start; minute < slot.end; minute += slotSize) {
+          const id = lockId(slot.seatId, slot.date, minute)
+          try {
+            await transaction.collection(COL.SLOT_LOCKS).add({
+              data: { _id: id, seatId: slot.seatId, date: slot.date, minute, reservationId, openid, createdAt: now }
+            })
+          } catch (err) {
+            if (!isDuplicate(err)) throw err
+            throw new BizError('CONFLICT', '该座位在所选时段刚被其他读者预约')
+          }
+        }
 
-      await transaction.collection(COL.RESERVATIONS).doc(reservationId).set({ data: doc })
-      await transaction.collection(COL.USERS).doc(user._id).update({ data: { totalBookings: _.inc(1) } })
+        try {
+          await transaction.collection(COL.RESERVATIONS).add({ data: Object.assign({}, doc, { _id: reservationId }) })
+        } catch (err) {
+          if (!isDuplicate(err)) throw err
+          throw new BizError('CONFLICT', '预约请求已存在或时段刚被其他读者预约')
+        }
+        await transaction.collection(COL.USERS).doc(user._id).update({ data: { totalBookings: _.inc(1) } })
 
-      // 仅当前或即将开始的预约影响座位物理状态；未来时段不占用座位当前状态。
-      if (slot.startTs <= now + 5 * 60000 && txSeatRes.data.status === 'free') {
-        const seatChanged = await transaction.collection(COL.SEATS).where({ _id: slot.seatId, status: 'free' }).update({
-          data: { status: 'reserved', currentReservationId: reservationId, updatedAt: now }
-        })
-        if (!seatChanged.stats || seatChanged.stats.updated !== 1) throw new BizError('SEAT_UNAVAILABLE', '该座位刚被其他读者使用，请刷新后重试')
+        if (slot.startTs <= now + 5 * 60000 && txSeatRes.data.status === 'free') {
+          const seatChanged = await transaction.collection(COL.SEATS).where({ _id: slot.seatId, status: 'free' }).update({
+            data: { status: 'reserved', currentReservationId: reservationId, updatedAt: now }
+          })
+          if (!seatChanged.stats || seatChanged.stats.updated !== 1) throw new BizError('SEAT_UNAVAILABLE', '该座位刚被其他读者使用，请刷新后重试')
+        }
+        await transaction.commit()
+        committed = true
+        break
+      } catch (err) {
+        if (!committed) await transaction.rollback().catch(() => {})
+        if (isTransactionConflict(err) && attempt < 2) continue
+        // 某些 SDK 版本可能在 commit 时才暴露重复 _id；仍需映射为冲突并保留请求幂等性。
+        if (isDuplicate(err)) {
+          const duplicate = await findByIdempotentRequest(openid, requestId)
+          if (duplicate) return ok(publicReservation(duplicate, true))
+          throw new BizError('CONFLICT', '该座位在所选时段刚被其他读者预约')
+        }
+        throw err
       }
-      await transaction.commit()
-      committed = true
-    } catch (err) {
-      if (!committed) await transaction.rollback().catch(() => {})
-      throw err
     }
 
     await writeLog(openid, '创建预约', {
       reservationId, seatCode: seat.code, date: slot.date,
       startClock: doc.startClock, endClock: doc.endClock, requestId, result: 'success'
     })
-    return ok({
-      reservationId, signCode: code, seatCode: seat.code,
-      startClock: doc.startClock, endClock: doc.endClock
-    })
+    return ok(publicReservation(Object.assign({}, doc, { _id: reservationId }), false))
   } catch (err) {
-    if (['DAILY_LIMIT', 'TIME_INVALID', 'BLACKLISTED', 'SEAT_UNAVAILABLE'].includes(err.code)) return fail(err.code, err.message)
-    if (/duplicate|already exists|conflict/i.test(err.message || '')) return fail('CONFLICT', '该座位在所选时段刚被其他读者预约')
+    if (['DAILY_LIMIT', 'TIME_INVALID', 'BLACKLISTED', 'SEAT_UNAVAILABLE', 'CONFLICT'].includes(err.code)) return fail(err.code, err.message)
     return fail('INTERNAL', err.message || '预约异常')
   }
 }

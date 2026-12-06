@@ -1,4 +1,5 @@
 const Module = require('module')
+const { AsyncLocalStorage } = require('node:async_hooks')
 
 function clone(value) {
   if (value === undefined || value === null || typeof value !== 'object') return value
@@ -9,6 +10,7 @@ function matches(doc, where) {
   return Object.keys(where || {}).every((key) => {
     const expected = where[key]
     const actual = doc[key]
+    if (Array.isArray(expected)) return expected.every((condition) => matches(doc, { [key]: condition }))
     if (expected && expected.__op) {
       switch (expected.__op) {
         case 'in': return expected.value.includes(actual)
@@ -58,7 +60,14 @@ function createMockDb(initial) {
     let skipCount = 0
     let limitCount = 100
     const api = {
-      where(value) { condition = Object.assign({}, condition, value); return api },
+      where(value) {
+        Object.keys(value || {}).forEach((key) => {
+          condition[key] = Object.prototype.hasOwnProperty.call(condition, key)
+            ? [].concat(condition[key], value[key])
+            : value[key]
+        })
+        return api
+      },
       orderBy(field, direction) { order = { field, direction: direction || 'asc' }; return api },
       skip(value) { skipCount = Number(value) || 0; return api },
       limit(value) { limitCount = Number(value) || 100; return api },
@@ -93,7 +102,7 @@ function createMockDb(initial) {
         return { data: clone(doc) }
       },
       async set({ data: value }) {
-        if (data[name] && data[name][id]) throw new Error('duplicate document id')
+        // CloudBase set() 是创建或覆盖语义；唯一性必须由 add() 自定义 _id 保证。
         if (!data[name]) data[name] = {}
         data[name][id] = Object.assign({ _id: id }, clone(value))
         stats.sets++
@@ -117,18 +126,22 @@ function createMockDb(initial) {
     }
   }
 
+  function addDocument(name, value) {
+    if (!data[name]) data[name] = {}
+    const id = value && value._id ? String(value._id) : 'auto_' + String(autoId++)
+    if (data[name][id]) throw new Error('duplicate document id')
+    data[name][id] = Object.assign({ _id: id }, clone(value))
+    return { _id: id }
+  }
+
   const mockState = { failCollection: '', openid: 'openid-user' }
+  const openidStorage = new AsyncLocalStorage()
   const db = {
     command,
     collection(name) {
       return Object.assign(query(name), {
         doc(id) { return docRef(name, id) },
-        async add({ data: value }) {
-          if (!data[name]) data[name] = {}
-          const id = 'auto_' + String(autoId++)
-          data[name][id] = Object.assign({ _id: id }, clone(value))
-          return { _id: id }
-        }
+        async add({ data: value }) { return addDocument(name, value) }
       })
     },
     async startTransaction() {
@@ -142,12 +155,7 @@ function createMockDb(initial) {
         collection(name) {
           return Object.assign(query(name), {
             doc(id) { return docRef(name, id) },
-            async add({ data: value }) {
-              if (!data[name]) data[name] = {}
-              const id = 'auto_' + String(autoId++)
-              data[name][id] = Object.assign({ _id: id }, clone(value))
-              return { _id: id }
-            }
+            async add({ data: value }) { return addDocument(name, value) }
           })
         },
         async commit() { done = true; release() },
@@ -168,9 +176,12 @@ function createMockDb(initial) {
     DYNAMIC_CURRENT_ENV: 'DYNAMIC_CURRENT_ENV',
     init() {},
     database() { return db },
-    getWXContext() { return { OPENID: mockState.openid } }
+    getWXContext() { return { OPENID: openidStorage.getStore() || mockState.openid } }
   }
-  return { db, cloud, data, stats, mockState }
+  return {
+    db, cloud, data, stats, mockState,
+    runAs(openid, fn) { return openidStorage.run(openid, fn) }
+  }
 }
 
 function loadFunction(relativePath, mock) {
