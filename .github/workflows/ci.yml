@@ -23,6 +23,14 @@ jobs:
       - name: Validate project structure
         run: node scripts/validate.js
 
+      - name: Check JavaScript syntax
+        run: |
+          find cloudfunctions miniprogram scripts tests -name '*.js' -print0 \
+          | xargs -0 -n1 node --check
+
+      - name: Run business logic tests
+        run: npm test
+
       - name: Check JSON strictness
         run: |
           find . -name '*.json' -not -path './node_modules/*' -print0 \

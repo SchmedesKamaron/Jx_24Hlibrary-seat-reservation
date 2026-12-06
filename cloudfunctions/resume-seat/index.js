@@ -1,90 +1,48 @@
-// 微信云开发云函数：统一响应 { ok:true, data } / { ok:false, code, message }
+// 微信云开发云函数：暂离返回。重新校验暂离截止与预约结束时间。
 const cloud = require('wx-server-sdk')
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
 const _ = db.command
-
-const TZ_OFFSET = 8 * 3600000 // 统一按北京时间（UTC+8）计算，云函数运行在 UTC
-const COL = {
-  AREAS: 'areas', SEATS: 'seats', RESERVATIONS: 'reservations',
-  USERS: 'users', RULES: 'rules', NOTICES: 'notices',
-  VIOLATIONS: 'violations', LOGS: 'operationLogs'
-}
-const ACTIVE_STATUS = ['booked', 'checked_in', 'temporary']
-
+const COL = { RESERVATIONS: 'reservations', SEATS: 'seats', LOGS: 'operationLogs' }
 const ok = (data) => ({ ok: true, data: data === undefined ? {} : data })
 const fail = (code, message) => ({ ok: false, code, message })
-
+class BizError extends Error { constructor(code, message) { super(message); this.code = code } }
 function getOpenid() { return cloud.getWXContext().OPENID || '' }
-function pad(n) { return n < 10 ? '0' + n : '' + n }
-
-// 时间戳 -> 北京时间的各字段
-function bjParts(ts) {
-  const d = new Date(ts + TZ_OFFSET)
-  return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(), min: d.getUTCMinutes() }
-}
-function dateOf(ts) { const p = bjParts(ts); return p.y + '-' + pad(p.m) + '-' + pad(p.d) }
-function clockOf(ts) { const p = bjParts(ts); return pad(p.h) + ':' + pad(p.min) }
-function dayStart(ts) {
-  const p = bjParts(ts)
-  return Date.parse(p.y + '-' + pad(p.m) + '-' + pad(p.d) + 'T00:00:00+08:00')
-}
-// 'YYYY-MM-DD' + 当日分钟数（可为 1440 表示次日 00:00）-> 绝对时间戳
-function slotTs(date, minutes) {
-  return Date.parse(date + 'T00:00:00+08:00') + minutes * 60000
-}
-
-const DEFAULT_RULES = {
-  key: 'default',
-  maxAdvanceDays: 2, slotMinutes: 30, maxDurationMinutes: 240,
-  dailyMaxBookings: 2, openMinutes: 0, closeMinutes: 1440,
-  checkInGraceMinutes: 15, tempLeaveMinutes: 50,
-  noShowLimit: 3, blacklistDays: 7
-}
-
-async function getRules() {
-  try {
-    const res = await db.collection(COL.RULES).where({ key: 'default' }).limit(1).get()
-    return res.data.length ? Object.assign({}, DEFAULT_RULES, res.data[0]) : DEFAULT_RULES
-  } catch (e) { return Object.assign({}, DEFAULT_RULES) }
-}
-
 async function writeLog(openid, action, detail) {
-  try {
-    await db.collection(COL.LOGS).add({
-      data: { openid: openid || '', action, detail: String(detail || '').slice(0, 200), createdAt: Date.now() }
-    })
-  } catch (e) { /* 日志失败不影响主流程 */ }
-}
-
-async function requireAdmin(openid) {
-  if (!openid) return false
-  try {
-    const res = await db.collection(COL.USERS).where({ openid }).limit(1).get()
-    const u = res.data[0]
-    return !!u && (u.role === 'admin' || u.role === 'super_admin')
-  } catch (e) { return false }
-}
-
-function signCode6() {
-  return String(Math.floor(100000 + Math.random() * 900000))
+  try { await db.collection(COL.LOGS).add({ data: { openid: openid || '', action, detail, createdAt: Date.now() } }) } catch (e) {}
 }
 
 exports.main = async (event) => {
   try {
     const openid = getOpenid()
     const now = Date.now()
-    const res = await db.collection(COL.RESERVATIONS).doc(event.reservationId || '').get().catch(() => null)
+    const res = await db.collection(COL.RESERVATIONS).doc(event && event.reservationId || '').get().catch(() => null)
     if (!res || !res.data) return fail('NOT_FOUND', '预约记录不存在')
     const r = res.data
     if (r.openid !== openid) return fail('NO_PERMISSION', '只能操作本人的预约')
+    if (r.status === 'checked_in') return ok({ resumed: true, idempotent: true })
     if (r.status !== 'temporary') return fail('STATUS_INVALID', '当前不是暂离状态')
-    if (now > r.leaveDeadline) return fail('STATUS_INVALID', '暂离已超时，座位将被自动释放')
-    await db.collection(COL.RESERVATIONS).doc(r._id).update({
-      data: { status: 'checked_in', leaveAt: 0, leaveDeadline: 0 }
+    if (now > Math.min(r.leaveDeadline || r.endTs, r.endTs)) return fail('STATUS_INVALID', '暂离已超时或预约已结束，座位将被自动释放')
+
+    const transaction = await db.startTransaction()
+    try {
+      const changed = await transaction.collection(COL.RESERVATIONS)
+        .where({ _id: r._id, openid, status: 'temporary' })
+        .update({ data: { status: 'checked_in', leaveAt: 0, leaveDeadline: 0 } })
+      if (!changed.stats || changed.stats.updated !== 1) throw new BizError('STATUS_INVALID', '预约状态已变化，请刷新后重试')
+      await transaction.collection(COL.SEATS).doc(r.seatId).update({ data: { status: 'occupied', updatedAt: now } })
+      await transaction.commit()
+    } catch (err) {
+      await transaction.rollback().catch(() => {})
+      throw err
+    }
+    await writeLog(openid, '暂离返回', {
+      reservationId: r._id, seatCode: r.seatCode, before: 'temporary', after: 'checked_in',
+      operator: openid, requestId: event.requestId || '', result: 'success'
     })
-    await db.collection(COL.SEATS).doc(r.seatId).update({ data: { status: 'occupied', updatedAt: now } })
-    await writeLog(openid, '暂离返回', r.seatCode)
     return ok({ resumed: true })
-  } catch (err) { return fail('INTERNAL', err.message || '返回登记失败') }
+  } catch (err) {
+    if (err.code) return fail(err.code, err.message)
+    return fail('INTERNAL', err.message || '返回登记失败')
+  }
 }

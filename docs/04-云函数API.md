@@ -34,13 +34,13 @@
 
 ### `seat-overview`
 - 入参：`{}`
-- 返回：`{ areas, seats, stats, rules, notices, updatedAt }`
+- 返回：`{ areas, seats, stats, rules, notices, pagination, updatedAt }`；服务端分页读取全量座位，统计不受单次查询上限影响。
 - `stats`：`total / free / reserved / occupied / temporary / walkIn / maintenance / freeRate / areaCount`
 
 ### `reservation-create`
-- 入参：`{ seatId, date: 'YYYY-MM-DD', startMinutes: 540, endMinutes: 660 }`
-- 返回：`{ reservationId, signCode, seatCode, startClock, endClock }`
-- 校验链：用户资格 → 日期范围 → 开放时段 → 时长与粒度 → 每日次数 → 座位状态 → 时段冲突 → 条件占位 → 建单。
+- 入参：`{ seatId, date: 'YYYY-MM-DD', startMinutes: 540, endMinutes: 660, requestId? }`
+- 返回：`{ reservationId, signCode, seatCode, startClock, endClock, idempotent? }`
+- 校验链：用户资格 → 真实日期与整数时段 → 日期范围 → 开放时段 → 时长与粒度 → 历史冲突检查 → 事务内每日计数、槽位锁、预约与用户统计。`requestId` 可选，用于重复提交幂等。
 
 ### `reservation-cancel`
 - 入参：`{ reservationId }`；返回 `{ cancelled: true }`。仅 `booked` 可取消。
@@ -55,7 +55,7 @@
 - `leave-temp` 返回 `{ leaveDeadline, tempLeaveMinutes }`；其余返回 `{ resumed / finished: true }`
 
 ### `my-reservations`
-- 入参：`{}`；返回 `{ list, rules, serverTime }`（最多 100 条，按 `createdAt` 倒序）
+- 入参：`{ page?, pageSize? }`；返回 `{ list, rules, pagination, serverTime }`。默认 `page=1`、`pageSize=100`，`pageSize` 最大 100，按 `createdAt` 倒序。
 
 ## 管理端函数
 
@@ -76,7 +76,7 @@
 | `list` | `status: 'active'/'all'/具体状态, limit` | `{ list, serverTime }` |
 | `patrol` | — | `{ tempList, pendingList, walkInList, freeList, rules, serverTime }` |
 | `forceRelease` | `reservationId` | `{ released, seatCode }` |
-| `manualCheckIn` | `reservationId` | `{ seatCode }` |
+| `manualCheckIn` | `reservationId, reason?, requestId?` | `{ seatCode }`；与普通签到使用相同时间校验，操作写入审计日志 |
 | `markWalkIn` / `releaseWalkIn` | `seatId` | `{ updated: true }` |
 
 ### `admin-stats`
@@ -88,9 +88,9 @@
 
 ### `admin-violation`
 - `list` → `{ violations, blacklist }`
-- `handle` + `violationId`（申诉通过，回退 1 次爽约、恢复 5 分信用）
-- `unblock` + `openid`（提前解除限制并清零计数）
-- `block` + `openid, days`（手动限制）
+- `handle` + `violationId`（申诉通过，按违规记录中的 `creditDelta` / `noShowDelta` 精确回退，重复处理幂等）
+- `unblock` + `openid`（仅 `super_admin`，解除限制但不清零信用与爽约计数）
+- `block` + `openid, days, reason?`（仅 `super_admin`，天数 1—365）
 
 ### `notice`
 - 读者端：`list`（仅已发布，置顶优先）、`detail` + `id`
@@ -101,9 +101,9 @@
 ### `release-timer`
 - 定时触发：`config.json` 中 `0 */5 * * * * *`（每 5 分钟）
 - 手动触发：`{ action: 'run' }`，需馆员权限
-- 返回：`{ ranAt, noShows, tempTimeouts, autoFinished, releasedSeats, blockedUsers }`
+- 返回：`{ ranAt, noShows, tempTimeouts, autoFinished, releasedSeats, blockedUsers, skipped, failed, errors }`
 
-处理三类：逾期未签到 → `no_show` ＋ 违规 ＋ 自动限制；暂离超时 → `expired` ＋ 违规；使用到期 → `finished`。三类均释放座位。
+处理四类：逾期未签到 → `no_show` ＋ 违规 ＋ 自动限制；暂离超时且预约未结束 → `expired` ＋ 违规；使用到期 → `finished`；暂离跨过预约结束时间 → `finished`。每类按 `_id` 游标分页，单条失败不终止整批，重复执行通过条件更新与确定性违规 ID 保证幂等。
 
 ### `init-database`
 - 入参：`{}`；幂等

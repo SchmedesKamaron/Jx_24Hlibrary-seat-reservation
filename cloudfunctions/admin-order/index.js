@@ -1,96 +1,82 @@
-// 微信云开发云函数：统一响应 { ok:true, data } / { ok:false, code, message }
+// 微信云开发云函数：馆员订单操作。所有状态变更使用条件更新和事务，并记录审计信息。
 const cloud = require('wx-server-sdk')
+const crypto = require('crypto')
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
 const _ = db.command
-
-const TZ_OFFSET = 8 * 3600000 // 统一按北京时间（UTC+8）计算，云函数运行在 UTC
 const COL = {
-  AREAS: 'areas', SEATS: 'seats', RESERVATIONS: 'reservations',
-  USERS: 'users', RULES: 'rules', NOTICES: 'notices',
-  VIOLATIONS: 'violations', LOGS: 'operationLogs'
+  RESERVATIONS: 'reservations', SEATS: 'seats', USERS: 'users', RULES: 'rules',
+  VIOLATIONS: 'violations', LOGS: 'operationLogs', SLOT_LOCKS: 'seatSlotLocks'
 }
 const ACTIVE_STATUS = ['booked', 'checked_in', 'temporary']
-
 const ok = (data) => ({ ok: true, data: data === undefined ? {} : data })
 const fail = (code, message) => ({ ok: false, code, message })
-
+class BizError extends Error { constructor(code, message) { super(message); this.code = code } }
 function getOpenid() { return cloud.getWXContext().OPENID || '' }
-function pad(n) { return n < 10 ? '0' + n : '' + n }
-
-// 时间戳 -> 北京时间的各字段
-function bjParts(ts) {
-  const d = new Date(ts + TZ_OFFSET)
-  return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(), min: d.getUTCMinutes() }
+function lockId(seatId, date, minute) {
+  return 'slot_' + crypto.createHash('sha1').update(seatId + '|' + date + '|' + minute).digest('hex').slice(0, 32)
 }
-function dateOf(ts) { const p = bjParts(ts); return p.y + '-' + pad(p.m) + '-' + pad(p.d) }
-function clockOf(ts) { const p = bjParts(ts); return pad(p.h) + ':' + pad(p.min) }
-function dayStart(ts) {
-  const p = bjParts(ts)
-  return Date.parse(p.y + '-' + pad(p.m) + '-' + pad(p.d) + 'T00:00:00+08:00')
-}
-// 'YYYY-MM-DD' + 当日分钟数（可为 1440 表示次日 00:00）-> 绝对时间戳
-function slotTs(date, minutes) {
-  return Date.parse(date + 'T00:00:00+08:00') + minutes * 60000
-}
-
-const DEFAULT_RULES = {
-  key: 'default',
-  maxAdvanceDays: 2, slotMinutes: 30, maxDurationMinutes: 240,
-  dailyMaxBookings: 2, openMinutes: 0, closeMinutes: 1440,
-  checkInGraceMinutes: 15, tempLeaveMinutes: 50,
-  noShowLimit: 3, blacklistDays: 7
-}
-
-async function getRules() {
-  try {
-    const res = await db.collection(COL.RULES).where({ key: 'default' }).limit(1).get()
-    return res.data.length ? Object.assign({}, DEFAULT_RULES, res.data[0]) : DEFAULT_RULES
-  } catch (e) { return Object.assign({}, DEFAULT_RULES) }
-}
-
-async function writeLog(openid, action, detail) {
-  try {
-    await db.collection(COL.LOGS).add({
-      data: { openid: openid || '', action, detail: String(detail || '').slice(0, 200), createdAt: Date.now() }
-    })
-  } catch (e) { /* 日志失败不影响主流程 */ }
-}
-
-async function requireAdmin(openid) {
-  if (!openid) return false
+async function getAdmin(openid) {
+  if (!openid) return null
   try {
     const res = await db.collection(COL.USERS).where({ openid }).limit(1).get()
     const u = res.data[0]
-    return !!u && (u.role === 'admin' || u.role === 'super_admin')
-  } catch (e) { return false }
+    return u && (u.role === 'admin' || u.role === 'super_admin') ? u : null
+  } catch (e) { return null }
+}
+async function writeLog(openid, action, detail) {
+  try { await db.collection(COL.LOGS).add({ data: { openid: openid || '', action, detail, createdAt: Date.now() } }) } catch (e) {}
+}
+async function clearLocks(transaction, r) {
+  const slotSize = Number(r.slotMinutes) || 30
+  for (let minute = r.startMinutes; minute < r.endMinutes; minute += slotSize) {
+    await transaction.collection(COL.SLOT_LOCKS).doc(lockId(r.seatId, r.date, minute)).remove()
+  }
 }
 
-function signCode6() {
-  return String(Math.floor(100000 + Math.random() * 900000))
-}
-
-
-async function forceRelease(openid, reservationId, reason) {
+async function forceRelease(openid, event) {
   const now = Date.now()
-  const res = await db.collection(COL.RESERVATIONS).doc(reservationId || '').get().catch(() => null)
+  const reason = String(event.reason || '馆员强制释放').trim().slice(0, 120) || '馆员强制释放'
+  const res = await db.collection(COL.RESERVATIONS).doc(event.reservationId || '').get().catch(() => null)
   if (!res || !res.data) return fail('NOT_FOUND', '预约记录不存在')
   const r = res.data
   if (ACTIVE_STATUS.indexOf(r.status) < 0) return fail('STATUS_INVALID', '该预约已结束，无需释放')
-  await db.collection(COL.RESERVATIONS).doc(r._id).update({
-    data: { status: 'cancelled', cancelAt: now, remark: reason || '馆员强制释放' }
+  const transaction = await db.startTransaction()
+  try {
+    const changed = await transaction.collection(COL.RESERVATIONS)
+      .where({ _id: r._id, status: _.in(ACTIVE_STATUS) })
+      .update({ data: { status: 'cancelled', cancelAt: now, remark: reason, forceReleasedAt: now, forceReleasedBy: openid } })
+    if (!changed.stats || changed.stats.updated !== 1) throw new BizError('STATUS_INVALID', '预约状态已变化，请刷新后重试')
+    await transaction.collection(COL.SEATS).where({ _id: r.seatId, currentReservationId: r._id }).update({
+      data: { status: 'free', currentReservationId: '', updatedAt: now }
+    })
+    await clearLocks(transaction, r)
+    const id = 'vio_' + crypto.createHash('sha1').update(r._id + '|force_release').digest('hex').slice(0, 32)
+    await transaction.collection(COL.VIOLATIONS).doc(id).set({
+      data: {
+        openid: r.openid, reservationId: r._id, seatCode: r.seatCode, type: 'force_release',
+        detail: reason, handled: false, creditDelta: 0, noShowDelta: 0, blacklistApplied: false,
+        operator: openid, createdAt: now
+      }
+    })
+    await transaction.commit()
+  } catch (err) {
+    await transaction.rollback().catch(() => {})
+    throw err
+  }
+  await writeLog(openid, '强制释放座位', {
+    reservationId: r._id, seatCode: r.seatCode, before: r.status, after: 'cancelled',
+    operator: openid, targetUser: r.openid, reason, requestId: event.requestId || '', result: 'success'
   })
-  await db.collection(COL.SEATS).doc(r.seatId).update({
-    data: { status: 'free', currentReservationId: '', updatedAt: now }
-  })
-  await writeLog(openid, '强制释放座位', r.seatCode + '（' + (reason || '现场巡查') + '）')
   return ok({ released: true, seatCode: r.seatCode })
 }
 
 exports.main = async (event) => {
   try {
+    event = event || {}
     const openid = getOpenid()
-    if (!await requireAdmin(openid)) return fail('NO_PERMISSION', '当前账号没有管理权限')
+    const admin = await getAdmin(openid)
+    if (!admin) return fail('NO_PERMISSION', '当前账号没有管理权限')
     const action = event.action || 'list'
     const now = Date.now()
 
@@ -99,8 +85,8 @@ exports.main = async (event) => {
       const status = event.status || 'active'
       if (status === 'active') where.status = _.in(ACTIVE_STATUS)
       else if (status !== 'all') where.status = status
-      const res = await db.collection(COL.RESERVATIONS)
-        .where(where).orderBy('createdAt', 'desc').limit(Number(event.limit) || 100).get()
+      const limit = Math.max(1, Math.min(500, Number(event.limit) || 100))
+      const res = await db.collection(COL.RESERVATIONS).where(where).orderBy('createdAt', 'desc').limit(limit).get()
       return ok({ list: res.data || [], serverTime: now })
     }
 
@@ -111,43 +97,63 @@ exports.main = async (event) => {
         db.collection(COL.SEATS).where({ status: 'walk_in' }).limit(200).get(),
         db.collection(COL.SEATS).where({ status: 'free' }).limit(200).get()
       ])
-      const rules = await getRules()
+      const rules = await db.collection(COL.RULES).where({ key: 'default' }).limit(1).get().catch(() => ({ data: [] }))
       return ok({
         tempList: tempRes.data || [], pendingList: pendingRes.data || [],
         walkInList: walkInRes.data || [], freeList: freeRes.data || [],
-        rules, serverTime: now
+        rules: rules.data[0] || {}, serverTime: now
       })
     }
 
-    if (action === 'forceRelease') return await forceRelease(openid, event.reservationId, '馆员强制释放')
+    if (action === 'forceRelease') return await forceRelease(openid, event)
 
     if (action === 'manualCheckIn') {
       const res = await db.collection(COL.RESERVATIONS).doc(event.reservationId || '').get().catch(() => null)
       if (!res || !res.data) return fail('NOT_FOUND', '预约记录不存在')
       const r = res.data
+      if (r.status === 'checked_in' || r.status === 'temporary') return ok({ seatCode: r.seatCode, idempotent: true })
       if (r.status !== 'booked') return fail('STATUS_INVALID', '该预约不是待签到状态')
-      await db.collection(COL.RESERVATIONS).doc(r._id).update({ data: { status: 'checked_in', checkInAt: now } })
-      await db.collection(COL.SEATS).doc(r.seatId).update({ data: { status: 'occupied', updatedAt: now } })
-      await writeLog(openid, '协助签到', r.seatCode + '（馆员代签）')
+      if (now > r.checkInDeadline) return fail('CHECKIN_EXPIRED', '已超过签到宽限时间，不能协助签到')
+      if (now > r.endTs) return fail('CHECKIN_EXPIRED', '预约时段已结束')
+      const reason = String(event.reason || '馆员协助签到').trim().slice(0, 120) || '馆员协助签到'
+      const transaction = await db.startTransaction()
+      try {
+        const changed = await transaction.collection(COL.RESERVATIONS)
+          .where({ _id: r._id, status: 'booked' })
+          .update({ data: { status: 'checked_in', checkInAt: now, manualCheckInBy: openid, manualCheckInReason: reason } })
+        if (!changed.stats || changed.stats.updated !== 1) throw new BizError('STATUS_INVALID', '预约状态已变化，请刷新后重试')
+        await transaction.collection(COL.SEATS).doc(r.seatId).update({
+          data: { status: 'occupied', currentReservationId: r._id, updatedAt: now }
+        })
+        await transaction.commit()
+      } catch (err) {
+        await transaction.rollback().catch(() => {})
+        throw err
+      }
+      await writeLog(openid, '协助签到', {
+        reservationId: r._id, seatCode: r.seatCode, before: 'booked', after: 'checked_in',
+        operator: openid, targetUser: r.openid, reason, requestId: event.requestId || '', result: 'success'
+      })
       return ok({ seatCode: r.seatCode })
     }
 
     if (action === 'markWalkIn' || action === 'releaseWalkIn') {
-      const seatRes = await db.collection(COL.SEATS).doc(event.seatId || '').get().catch(() => null)
-      if (!seatRes || !seatRes.data) return fail('NOT_FOUND', '座位不存在')
-      const seat = seatRes.data
-      if (action === 'markWalkIn') {
-        if (seat.status !== 'free') return fail('STATUS_INVALID', '仅空闲座位可登记现场取号')
-        await db.collection(COL.SEATS).doc(seat._id).update({ data: { status: 'walk_in', updatedAt: now } })
-        await writeLog(openid, '现场号牌取座', seat.code)
-      } else {
-        if (seat.status !== 'walk_in') return fail('STATUS_INVALID', '该座位不是现场取号状态')
-        await db.collection(COL.SEATS).doc(seat._id).update({ data: { status: 'free', updatedAt: now } })
-        await writeLog(openid, '现场清座', seat.code)
-      }
+      const from = action === 'markWalkIn' ? 'free' : 'walk_in'
+      const to = action === 'markWalkIn' ? 'walk_in' : 'free'
+      const changed = await db.collection(COL.SEATS).where({ _id: event.seatId || '', status: from }).update({
+        data: { status: to, updatedAt: now }
+      })
+      if (!changed.stats || changed.stats.updated !== 1) return fail('STATUS_INVALID', '座位状态已变化，请刷新后重试')
+      await writeLog(openid, action === 'markWalkIn' ? '现场号牌取座' : '现场清座', {
+        seatId: event.seatId, before: from, after: to, operator: openid,
+        reason: String(event.reason || '').slice(0, 120), requestId: event.requestId || '', result: 'success'
+      })
       return ok({ updated: true })
     }
 
     return fail('RULE_INVALID', '未知操作')
-  } catch (err) { return fail('INTERNAL', err.message || '操作失败') }
+  } catch (err) {
+    if (err.code) return fail(err.code, err.message)
+    return fail('INTERNAL', err.message || '操作失败')
+  }
 }

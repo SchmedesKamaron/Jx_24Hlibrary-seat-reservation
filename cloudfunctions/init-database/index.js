@@ -82,7 +82,7 @@ exports.main = async (event) => {
     }
 
     const created = []
-    const collections = ['areas', 'seats', 'reservations', 'users', 'rules', 'notices', 'violations', 'operationLogs']
+    const collections = ['areas', 'seats', 'reservations', 'users', 'rules', 'notices', 'violations', 'operationLogs', 'seatSlotLocks', 'dailyBookingCounters']
     for (const name of collections) {
       try { await db.createCollection(name); created.push(name) } catch (e) { /* 已存在 */ }
     }
