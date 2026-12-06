@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 文档与部署问题
+    url: https://github.com/YOUR_USERNAME/library-seat-reservation/tree/main/docs
+    about: 部署、规则配置与数据库设计请先查阅 docs 板块
+  - name: 微信小程序官方文档
+    url: https://developers.weixin.qq.com/miniprogram/dev/framework/
+    about: 框架、组件与 API 的权威参考
