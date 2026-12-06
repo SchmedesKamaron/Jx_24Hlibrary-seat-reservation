@@ -1,0 +1,9 @@
+{
+  "name": "admin-order",
+  "version": "1.0.0",
+  "main": "index.js",
+  "description": "Library seat reservation cloud function: admin-order",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

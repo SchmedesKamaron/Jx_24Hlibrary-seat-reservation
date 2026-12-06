@@ -1,0 +1,9 @@
+{
+  "name": "init-database",
+  "version": "1.0.0",
+  "main": "index.js",
+  "description": "Library seat reservation cloud function: init-database",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

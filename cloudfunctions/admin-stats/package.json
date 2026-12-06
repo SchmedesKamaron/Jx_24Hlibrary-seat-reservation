@@ -1,0 +1,9 @@
+{
+  "name": "admin-stats",
+  "version": "1.0.0",
+  "main": "index.js",
+  "description": "Library seat reservation cloud function: admin-stats",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

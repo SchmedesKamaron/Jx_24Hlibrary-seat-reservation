@@ -1,0 +1,9 @@
+{
+  "name": "release-timer",
+  "version": "1.0.0",
+  "main": "index.js",
+  "description": "Library seat reservation cloud function: release-timer",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}
