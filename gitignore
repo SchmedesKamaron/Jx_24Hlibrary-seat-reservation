@@ -1,0 +1,25 @@
+# 微信开发者工具本地配置（含个人 AppID / 私有设置）
+project.private.config.json
+
+# 依赖与构建产物
+node_modules/
+miniprogram_npm/
+dist/
+build/
+*.zip
+*.tgz
+
+# 日志与临时文件
+*.log
+.tmp/
+tmp/
+.cache/
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# WorkBuddy 本地工程标记（不随开源仓库分发）
+.workbuddy/
