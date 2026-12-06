@@ -3,7 +3,8 @@
 > 一个可直接导入微信开发者工具、可直接推送到 GitHub 的**完整源码工程**：微信原生小程序（读者端 ＋ 馆员管理端）＋ 微信云开发后端（17 个云函数、8 个数据集合、定时清理任务）。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Validate](https://github.com/SchmedesKamaron/library-seat-reservation/actions/workflows/ci.yml/badge.svg)](.github/workflows/ci.yml)
+[![Validate](https://github.com/SchmedesKamaron/Jx_24Hlibrary-seat-reservation/actions/workflows/ci.yml/badge.svg)](https://github.com/SchmedesKamaron/Jx_24Hlibrary-seat-reservation/actions/workflows/ci.yml)
+
 
 ---
 
