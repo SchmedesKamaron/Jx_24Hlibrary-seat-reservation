@@ -1,6 +1,6 @@
 # 24 小时图书馆座位实时查询与线上预约小程序
 
-(mail me)[zoexiong@fantastic-studio.top]
+[mail me](zoexiong@fantastic-studio.top)
 
 > 一个可直接导入微信开发者工具、可直接推送到 GitHub 的**完整源码工程**：微信原生小程序（读者端 ＋ 馆员管理端）＋ 微信云开发后端（17 个云函数、10 个数据集合、定时清理任务）。
 
