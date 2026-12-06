@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "预约订单管理",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "state-view": "../../components/state-view/state-view"
+  }
+}

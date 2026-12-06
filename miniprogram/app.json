@@ -1,0 +1,61 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/booking/booking",
+    "pages/orders/orders",
+    "pages/profile/profile",
+    "pages/checkin/checkin",
+    "pages/notices/notices",
+    "pages/notice-detail/notice-detail",
+    "pages/admin/admin",
+    "pages/admin-seats/admin-seats",
+    "pages/admin-orders/admin-orders",
+    "pages/admin-patrol/admin-patrol",
+    "pages/admin-violations/admin-violations",
+    "pages/admin-rules/admin-rules",
+    "pages/admin-notices/admin-notices"
+  ],
+  "window": {
+    "navigationBarTitleText": "24 小时阅览空间",
+    "navigationBarBackgroundColor": "#FFFFFF",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#F4F6F9",
+    "backgroundTextStyle": "light",
+    "enablePullDownRefresh": false
+  },
+  "tabBar": {
+    "color": "#8A94A6",
+    "selectedColor": "#1B4B73",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/index/index",
+        "text": "实时座位",
+        "iconPath": "images/tab-home.png",
+        "selectedIconPath": "images/tab-home-active.png"
+      },
+      {
+        "pagePath": "pages/booking/booking",
+        "text": "座位预约",
+        "iconPath": "images/tab-booking.png",
+        "selectedIconPath": "images/tab-booking-active.png"
+      },
+      {
+        "pagePath": "pages/orders/orders",
+        "text": "我的预约",
+        "iconPath": "images/tab-orders.png",
+        "selectedIconPath": "images/tab-orders-active.png"
+      },
+      {
+        "pagePath": "pages/profile/profile",
+        "text": "我的",
+        "iconPath": "images/tab-profile.png",
+        "selectedIconPath": "images/tab-profile-active.png"
+      }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

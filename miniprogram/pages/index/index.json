@@ -1,0 +1,9 @@
+{
+  "navigationBarTitleText": "实时座位",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "stat-card": "../../components/stat-card/stat-card",
+    "seat-cell": "../../components/seat-cell/seat-cell",
+    "state-view": "../../components/state-view/state-view"
+  }
+}

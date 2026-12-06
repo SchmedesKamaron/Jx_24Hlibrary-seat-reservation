@@ -1,0 +1,19 @@
+<view class="page">
+  <view class="section-title">公告与到馆指南</view>
+  <state-view state="{{state}}" errorText="{{errorText}}" bind:retry="load" emptyText="暂无已发布公告">
+    <view wx:for="{{list}}" wx:key="_id" class="list-item" data-id="{{item._id}}" bindtap="goDetail">
+      <view class="row-between">
+        <text class="text-md bold flex1 ellipsis">{{item.title}}</text>
+        <text wx:if="{{item.pinned}}" class="tag tag-primary">置顶</text>
+      </view>
+      <view class="text-sm ellipsis" style="margin-top:12rpx">{{item.summary}}</view>
+      <view class="row-between" style="margin-top:14rpx">
+        <text class="tag tag-plain">{{item.typeText}}</text>
+        <text class="text-xs">{{item.createdAtText}}</text>
+      </view>
+    </view>
+  </state-view>
+  <view class="tip tip-info">
+    24 小时阅览空间继续保留现场号牌取座、暂离登记与定时巡查清理制度，线上查询与预约仅作为数字化补充。
+  </view>
+</view>

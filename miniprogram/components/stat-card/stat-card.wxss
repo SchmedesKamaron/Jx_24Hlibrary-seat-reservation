@@ -1,0 +1,5 @@
+.stat-card { background: #FFFFFF; border-radius: 18rpx; padding: 24rpx 20rpx; box-shadow: 0 4rpx 20rpx rgba(28,37,48,.05); }
+.stat-label { font-size: 23rpx; color: #64748B; }
+.stat-value { font-size: 46rpx; font-weight: 700; line-height: 1.4; margin-top: 6rpx; }
+.stat-unit { font-size: 22rpx; font-weight: 400; margin-left: 6rpx; color: #94A3B8; }
+.stat-foot { font-size: 21rpx; color: #94A3B8; margin-top: 4rpx; }

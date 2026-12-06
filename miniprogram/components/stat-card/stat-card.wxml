@@ -1,0 +1,5 @@
+<view class="stat-card">
+  <view class="stat-label">{{label}}</view>
+  <view class="stat-value" style="color: {{tone || '#1B4B73'}}">{{value}}<text class="stat-unit" wx:if="{{unit}}">{{unit}}</text></view>
+  <view class="stat-foot" wx:if="{{hint}}">{{hint}}</view>
+</view>

@@ -1,0 +1,2 @@
+.time-scroll { white-space: nowrap; width: 100%; }
+.confirm-box { background: #F7F9FC; border-radius: 14rpx; padding: 24rpx; margin-top: 16rpx; }

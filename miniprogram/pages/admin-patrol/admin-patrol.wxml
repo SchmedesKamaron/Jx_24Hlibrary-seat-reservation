@@ -1,0 +1,71 @@
+<view class="page">
+  <view class="row-between" style="margin:8rpx 4rpx 20rpx">
+    <text class="text-lg">暂离与现场巡查</text>
+    <text class="text-xs" bindtap="load">刷新 ↻</text>
+  </view>
+
+  <view class="card card-tight">
+    <view class="row-between">
+      <view class="flex1">
+        <view class="card-title">定时自动清理</view>
+        <view class="text-xs" style="margin-top:4rpx">云函数每 5 分钟执行一次，此处可手动触发</view>
+      </view>
+      <button class="btn btn-sm" bindtap="runCleanup">立即清理</button>
+    </view>
+  </view>
+
+  <state-view state="{{state}}" errorText="{{errorText}}" bind:retry="load">
+    <view class="card">
+      <view class="row-between" style="margin-bottom:16rpx">
+        <text class="card-title">暂离保留中 ({{tempList.length}})</text>
+        <text class="text-xs">保留 {{rules.tempLeaveMinutes}} 分钟</text>
+      </view>
+      <view wx:if="{{tempList.length === 0}}" class="text-sm">暂无暂离中的座位</view>
+      <view wx:for="{{tempList}}" wx:key="_id" class="table-row">
+        <view class="cell">
+          <view class="text-md bold">{{item.seatCode}} <text class="text-xs">{{item.areaName}}</text></view>
+          <view class="text-xs">{{item.timeText}} ｜ {{item.readerText}}</view>
+          <view class="text-xs {{item.urgent ? 'text-danger' : 'text-primary'}}">剩余 {{item.leftText}}</view>
+        </view>
+        <view class="cell-sm"><button class="btn btn-sm btn-danger" data-id="{{item._id}}" bindtap="onRelease">释放</button></view>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="row-between" style="margin-bottom:16rpx">
+        <text class="card-title">待签到 / 疑似逾期 ({{pendingList.length}})</text>
+        <text class="text-xs">宽限 {{rules.checkInGraceMinutes}} 分钟</text>
+      </view>
+      <view wx:if="{{pendingList.length === 0}}" class="text-sm">暂无待签到预约</view>
+      <view wx:for="{{pendingList}}" wx:key="_id" class="table-row">
+        <view class="cell">
+          <view class="text-md bold">{{item.seatCode}}</view>
+          <view class="text-xs">{{item.timeText}} ｜ 截止 {{item.deadlineText}}</view>
+          <view class="text-xs {{item.overdue ? 'text-danger' : ''}}">{{item.leftText}}</view>
+        </view>
+        <view class="cell-sm"><button class="btn btn-sm btn-ghost" data-id="{{item._id}}" bindtap="onRelease">释放</button></view>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="card-title" style="margin-bottom:8rpx">现场号牌取座登记</view>
+      <view class="text-xs">与现行号牌取座制度衔接：现场发放号牌后由馆员登记，避免线上显示为「空闲」造成误导</view>
+      <view class="divider"></view>
+      <view wx:if="{{walkInList.length === 0}}" class="text-sm">当前无现场取号登记中的座位</view>
+      <view wx:for="{{walkInList}}" wx:key="_id" class="table-row">
+        <view class="cell"><text class="text-md bold">{{item.code}}</text><text class="text-xs"> ｜ {{item.areaName}}</text></view>
+        <view class="cell-sm"><button class="btn btn-sm btn-outline" data-id="{{item._id}}" bindtap="onReleaseWalkIn">清座</button></view>
+      </view>
+      <view class="divider"></view>
+      <view class="text-sm" style="margin-bottom:12rpx">空闲席位（点击登记为现场取号）</view>
+      <view class="chip-row">
+        <view wx:for="{{freeList}}" wx:key="_id" class="chip" data-id="{{item._id}}" bindtap="onMarkWalkIn">{{item.code}}</view>
+        <text wx:if="{{freeList.length === 0}}" class="text-xs">暂无空闲席位</text>
+      </view>
+    </view>
+
+    <view class="tip">
+      现场人工巡查仍是座位管理的主要手段。线上状态用于辅助研判，发现信息不一致时以现场实际为准，通过「强制释放」「清座」及时校正。
+    </view>
+  </state-view>
+</view>

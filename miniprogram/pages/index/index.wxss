@@ -1,0 +1,4 @@
+.area-scroll { white-space: nowrap; width: 100%; }
+.quick-grid { display: flex; gap: 16rpx; }
+.quick-item { flex: 1; background: #F7F9FC; border-radius: 16rpx; padding: 24rpx 8rpx; display: flex; flex-direction: column; align-items: center; font-size: 23rpx; color: #475569; }
+.quick-icon { font-size: 40rpx; color: #1B4B73; margin-bottom: 8rpx; line-height: 1.2; }

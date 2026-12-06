@@ -1,0 +1,4 @@
+.avatar { width: 104rpx; height: 104rpx; border-radius: 50%; background: #EAF1F8; color: #1B4B73; font-size: 42rpx; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.group-title { padding: 24rpx 28rpx 12rpx; font-size: 24rpx; color: #94A3B8; }
+.menu-row { display: flex; align-items: center; gap: 20rpx; padding: 26rpx 28rpx; border-top: 1rpx solid #F0F3F7; }
+.menu-icon { font-size: 32rpx; color: #1B4B73; width: 44rpx; text-align: center; }

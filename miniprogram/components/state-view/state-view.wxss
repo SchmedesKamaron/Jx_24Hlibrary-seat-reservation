@@ -1,0 +1,3 @@
+.sv { padding: 110rpx 40rpx; display: flex; flex-direction: column; align-items: center; color: #94A3B8; font-size: 26rpx; }
+.sv-icon { font-size: 64rpx; color: #C7D0DA; margin-bottom: 16rpx; }
+.sv-btn { margin-top: 28rpx; padding: 14rpx 40rpx; border-radius: 999rpx; border: 2rpx solid #1B4B73; color: #1B4B73; font-size: 25rpx; }

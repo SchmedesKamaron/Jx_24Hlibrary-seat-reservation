@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "公告发布",
+  "usingComponents": {
+    "state-view": "../../components/state-view/state-view"
+  }
+}

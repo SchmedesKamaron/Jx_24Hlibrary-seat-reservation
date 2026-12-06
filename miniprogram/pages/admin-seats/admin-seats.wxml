@@ -1,0 +1,104 @@
+<view class="page">
+  <view class="row-between" style="margin:8rpx 4rpx 24rpx">
+    <text class="text-lg">座位与分区管理</text>
+    <text class="text-xs" bindtap="load">刷新 ↻</text>
+  </view>
+
+  <view class="btn-row" style="flex-wrap:wrap;margin-bottom:24rpx">
+    <button class="btn btn-sm btn-ghost" bindtap="openArea">＋ 新增分区</button>
+    <button class="btn btn-sm btn-ghost" bindtap="openBatch">▦ 批量生成</button>
+    <button class="btn btn-sm" bindtap="openSeat">＋ 新增座位</button>
+  </view>
+
+  <scroll-view scroll-x class="area-scroll" show-scrollbar="{{false}}">
+    <view class="chip-row" style="flex-wrap:nowrap;margin-bottom:20rpx">
+      <view class="chip {{activeArea === '' ? 'chip-active' : ''}}" data-id="" bindtap="onAreaTap">全部 ({{seats.length}})</view>
+      <view wx:for="{{areas}}" wx:key="_id"
+            class="chip {{activeArea === item._id ? 'chip-active' : ''}}"
+            data-id="{{item._id}}" bindtap="onAreaTap">{{item.name}} ({{item.count}})</view>
+    </view>
+  </scroll-view>
+
+  <state-view state="{{state}}" errorText="{{errorText}}" bind:retry="load" emptyText="暂无座位，请先创建分区并生成座位">
+    <view class="card">
+      <view class="row-between" style="padding-bottom:16rpx">
+        <text class="card-title">席位清单</text>
+        <text class="text-xs">共 {{visibleSeats.length}} 席</text>
+      </view>
+      <view class="table-head">
+        <text class="cell">编号 / 分区</text><text class="cell-sm">状态</text><text class="cell-xs">操作</text>
+      </view>
+      <view wx:for="{{visibleSeats}}" wx:key="_id" class="table-row">
+        <view class="cell">
+          <view class="text-md bold">{{item.code}}</view>
+          <view class="text-xs">{{item.areaName}} ｜ {{item.featureText}}</view>
+        </view>
+        <text class="cell-sm"><text class="tag {{item.statusTag}}">{{item.statusText}}</text></text>
+        <view class="cell-xs">
+          <text class="text-primary" data-id="{{item._id}}" bindtap="openSeat">编辑</text>
+        </view>
+      </view>
+    </view>
+  </state-view>
+
+  <view wx:if="{{showForm}}" class="mask" bindtap="closeForm">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-title">{{formTitle}}</view>
+
+      <block wx:if="{{form.mode === 'area'}}">
+        <view class="sheet-label">分区名称 *</view>
+        <input class="form-input" placeholder="如：一层静音阅览区" value="{{form.name}}" data-field="name" bindinput="onInput" />
+        <view class="sheet-label">位置 / 楼层</view>
+        <input class="form-input" placeholder="如：一层东侧" value="{{form.floor}}" data-field="floor" bindinput="onInput" />
+        <view class="sheet-label">分区说明</view>
+        <input class="form-input" placeholder="简要描述" value="{{form.description}}" data-field="description" bindinput="onInput" />
+      </block>
+
+      <block wx:elif="{{form.mode === 'batch'}}">
+        <view class="sheet-label">所属分区 *</view>
+        <picker range="{{areaNames}}" range-key="name" value="{{areaIndex}}" bindchange="onAreaPick">
+          <view class="form-input picker-value">{{areaPickedName}} <text class="text-xs">请选择 ›</text></view>
+        </picker>
+        <view class="sheet-label">编号前缀 *</view>
+        <input class="form-input" placeholder="如 A，生成 A-01、A-02…" value="{{form.prefix}}" data-field="prefix" bindinput="onInput" />
+        <view class="sheet-label">生成数量（1-60）*</view>
+        <input class="form-input" type="number" placeholder="10" value="{{form.count}}" data-field="count" bindinput="onInput" />
+        <view class="sheet-label">起始序号</view>
+        <input class="form-input" type="number" placeholder="1" value="{{form.startNo}}" data-field="startNo" bindinput="onInput" />
+        <view class="sheet-label">席位属性（点击切换）</view>
+        <view class="chip-row">
+          <view class="chip {{form.power ? 'chip-active' : ''}}" bindtap="toggleFlag" data-field="power">有电源</view>
+          <view class="chip {{form.nearWindow ? 'chip-active' : ''}}" bindtap="toggleFlag" data-field="nearWindow">靠窗</view>
+          <view class="chip {{form.quiet ? 'chip-active' : ''}}" bindtap="toggleFlag" data-field="quiet">静音区</view>
+        </view>
+      </block>
+
+      <block wx:else>
+        <view class="sheet-label">座位编号 *</view>
+        <input class="form-input" placeholder="如 A-01" value="{{form.code}}" data-field="code" bindinput="onInput" />
+        <view class="sheet-label">所属分区 *</view>
+        <picker range="{{areaNames}}" range-key="name" value="{{areaIndex}}" bindchange="onAreaPick">
+          <view class="form-input picker-value">{{areaPickedName}} <text class="text-xs">请选择 ›</text></view>
+        </picker>
+        <view class="sheet-label">座位状态</view>
+        <picker range="{{statusNames}}" value="{{statusIndex}}" bindchange="onStatusPick">
+          <view class="form-input picker-value">{{statusPickedName}} <text class="text-xs">请选择 ›</text></view>
+        </picker>
+        <view class="sheet-label">席位属性（点击切换）</view>
+        <view class="chip-row">
+          <view class="chip {{form.power ? 'chip-active' : ''}}" bindtap="toggleFlag" data-field="power">有电源</view>
+          <view class="chip {{form.nearWindow ? 'chip-active' : ''}}" bindtap="toggleFlag" data-field="nearWindow">靠窗</view>
+          <view class="chip {{form.quiet ? 'chip-active' : ''}}" bindtap="toggleFlag" data-field="quiet">静音区</view>
+        </view>
+        <view class="sheet-label">备注</view>
+        <input class="form-input" placeholder="选填" value="{{form.note}}" data-field="note" bindinput="onInput" />
+      </block>
+
+      <view class="btn-row" style="margin-top:32rpx">
+        <button wx:if="{{form.mode === 'seat' && form._id}}" class="btn btn-danger" bindtap="onDelete">删除</button>
+        <button class="btn btn-plain" bindtap="closeForm">取消</button>
+        <button class="btn" bindtap="onSave">保存</button>
+      </view>
+    </view>
+  </view>
+</view>

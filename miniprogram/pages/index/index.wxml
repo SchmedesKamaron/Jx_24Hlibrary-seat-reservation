@@ -1,0 +1,91 @@
+<view class="page page-tab">
+  <view class="hero">
+    <view class="hero-title">24 小时阅览空间</view>
+    <view class="hero-desc">座位实时状态 · 线上预约 · 到馆签到</view>
+    <view class="hero-meta">数据时间 {{updatedAtText}} ｜ 每 60 秒自动刷新</view>
+  </view>
+
+  <state-view state="{{state}}" errorText="{{errorText}}" bind:retry="load">
+    <view class="card">
+      <view class="row-between">
+        <text class="card-title">实时概览</text>
+        <text class="text-xs" bindtap="load">手动刷新 ↻</text>
+      </view>
+      <view class="stats-grid" style="margin-top:24rpx">
+        <stat-card label="总座位" value="{{stats.total}}" unit="席" hint="含现场取号席位" />
+        <stat-card label="当前空闲" value="{{stats.free}}" unit="席" tone="#2E9E6B" hint="可直接预约" />
+        <stat-card label="使用中" value="{{stats.occupied}}" unit="席" tone="#D9534F" hint="含现场取号" />
+        <stat-card label="空闲率" value="{{stats.freeRate}}" unit="%" tone="#E39B3A" hint="{{stats.areaCount}} 个阅览区" />
+      </view>
+      <view class="divider"></view>
+      <view class="row-between">
+        <text class="text-sm">已预约待签到</text>
+        <text class="text-sm bold">{{stats.reserved}} 席</text>
+      </view>
+      <view class="row-between" style="margin-top:8rpx">
+        <text class="text-sm">暂离保留中（{{rules.tempLeaveMinutes}} 分钟）</text>
+        <text class="text-sm bold">{{stats.temporary}} 席</text>
+      </view>
+      <view class="row-between" style="margin-top:8rpx">
+        <text class="text-sm">现场号牌取座</text>
+        <text class="text-sm bold">{{stats.walkIn}} 席</text>
+      </view>
+    </view>
+
+    <view wx:if="{{topNotice}}" class="card card-tight" bindtap="goNoticeDetail" data-id="{{topNotice._id}}">
+      <view class="row gap-12">
+        <text class="tag tag-primary">公告</text>
+        <text class="flex1 ellipsis text-md">{{topNotice.title}}</text>
+        <text class="text-xs">查看 ›</text>
+      </view>
+    </view>
+
+    <view class="section-title">分区座位图</view>
+    <scroll-view scroll-x class="area-scroll" show-scrollbar="{{false}}">
+      <view class="chip-row" style="flex-wrap:nowrap">
+        <view wx:for="{{areas}}" wx:key="_id"
+              class="chip {{activeArea === item._id ? 'chip-active' : ''}}"
+              data-id="{{item._id}}" bindtap="onAreaTap">
+          {{item.name}} {{item.freeCount}}/{{item.totalCount}}
+        </view>
+      </view>
+    </scroll-view>
+
+    <view class="card" style="margin-top:20rpx">
+      <view class="row-between">
+        <text class="card-title">{{activeAreaName}}</text>
+        <text class="text-xs">{{visibleSeats.length}} 个席位</text>
+      </view>
+      <view class="text-xs" style="margin-top:6rpx">{{activeAreaDesc}}</view>
+      <view class="divider"></view>
+      <view wx:if="{{visibleSeats.length === 0}}" class="empty">该区域暂无席位数据</view>
+      <view wx:else class="seat-grid">
+        <view class="seat-grid-item" wx:for="{{visibleSeats}}" wx:key="_id">
+          <seat-cell seat="{{item}}" bind:seattap="onSeatTap" />
+        </view>
+      </view>
+      <view class="legend">
+        <view class="legend-item" wx:for="{{legend}}" wx:key="key">
+          <view class="badge-dot" style="background:{{item.color}}"></view>{{item.text}}
+        </view>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="card-title" style="margin-bottom:16rpx">快捷服务</view>
+      <view class="quick-grid">
+        <view class="quick-item" bindtap="goCheckin"><text class="quick-icon">◎</text><text>到馆签到</text></view>
+        <view class="quick-item" bindtap="goBooking"><text class="quick-icon">＋</text><text>预约座位</text></view>
+        <view class="quick-item" bindtap="goNotices"><text class="quick-icon">▤</text><text>公告指南</text></view>
+        <view wx:if="{{isAdmin}}" class="quick-item" bindtap="goAdmin"><text class="quick-icon">⚙</text><text>管理端</text></view>
+      </view>
+    </view>
+
+    <view class="tip tip-info">
+      线上预约为可选增值服务。24 小时阅览空间继续保留现场号牌取座、直接就座模式，不熟悉智能设备操作的读者可照常到馆使用，无需线上预约。
+    </view>
+    <view class="text-xs" style="text-align:center;margin-top:24rpx">
+      暂离登记 {{rules.tempLeaveMinutes}} 分钟 ｜ 签到宽限 {{rules.checkInGraceMinutes}} 分钟 ｜ 单次最长 {{rules.maxDurationText}}
+    </view>
+  </state-view>
+</view>

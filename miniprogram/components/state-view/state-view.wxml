@@ -1,0 +1,4 @@
+<view wx:if="{{state === 'loading'}}" class="sv"><view class="sv-icon">◌</view><text>{{loadingText || '加载中…'}}</text></view>
+<view wx:elif="{{state === 'empty'}}" class="sv"><view class="sv-icon">▤</view><text>{{emptyText || '暂无数据'}}</text><view wx:if="{{actionText}}" class="sv-btn" bindtap="onAction">{{actionText}}</view></view>
+<view wx:elif="{{state === 'error'}}" class="sv"><view class="sv-icon">!</view><text>{{errorText || '加载失败'}}</text><view class="sv-btn" bindtap="onRetry">点击重试</view></view>
+<slot wx:else />

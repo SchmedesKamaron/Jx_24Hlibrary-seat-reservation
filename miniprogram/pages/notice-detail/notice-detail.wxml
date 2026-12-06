@@ -1,0 +1,13 @@
+<view class="page">
+  <state-view state="{{state}}" errorText="{{errorText}}" bind:retry="load" emptyText="公告不存在或已下线">
+    <view class="card">
+      <view class="text-lg">{{notice.title}}</view>
+      <view class="row gap-12" style="margin-top:16rpx">
+        <text class="tag tag-plain">{{notice.typeText}}</text>
+        <text class="text-xs">{{notice.createdAtText}}</text>
+      </view>
+      <view class="divider"></view>
+      <view class="content-text">{{notice.content}}</view>
+    </view>
+  </state-view>
+</view>

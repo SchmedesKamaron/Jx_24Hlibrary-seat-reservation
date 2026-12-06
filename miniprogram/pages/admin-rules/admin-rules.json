@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "预约规则配置",
+  "usingComponents": {
+    "state-view": "../../components/state-view/state-view"
+  }
+}

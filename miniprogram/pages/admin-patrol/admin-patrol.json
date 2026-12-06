@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "暂离与现场巡查",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "state-view": "../../components/state-view/state-view"
+  }
+}

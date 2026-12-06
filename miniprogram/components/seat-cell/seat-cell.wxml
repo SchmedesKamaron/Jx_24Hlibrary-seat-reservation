@@ -1,0 +1,4 @@
+<view class="seat-cell seat-{{seat.status}}" bindtap="onTap">
+  <text class="seat-code">{{seat.code}}</text>
+  <text class="seat-state">{{meta.text}}</text>
+</view>

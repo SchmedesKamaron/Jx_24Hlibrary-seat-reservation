@@ -1,0 +1,43 @@
+<view class="page page-tab">
+  <view class="row-between" style="margin:8rpx 4rpx 24rpx">
+    <text class="text-lg">我的预约</text>
+    <text class="text-xs" bindtap="load">刷新 ↻</text>
+  </view>
+
+  <view class="chip-row" style="margin-bottom:24rpx">
+    <view class="chip {{tab === 'active' ? 'chip-active' : ''}}" data-tab="active" bindtap="onTab">进行中 ({{activeCount}})</view>
+    <view class="chip {{tab === 'history' ? 'chip-active' : ''}}" data-tab="history" bindtap="onTab">历史记录 ({{historyCount}})</view>
+  </view>
+
+  <state-view state="{{state}}" errorText="{{errorText}}" bind:retry="load"
+              emptyText="{{tab === 'active' ? '暂无进行中的预约' : '暂无历史预约'}}"
+              actionText="{{tab === 'active' ? '去预约座位' : ''}}" bind:action="goBooking">
+    <view wx:for="{{visibleList}}" wx:key="_id" class="list-item">
+      <view class="list-head">
+        <view class="row gap-8">
+          <text class="text-lg">{{item.seatCode}}</text>
+          <text class="text-sm">{{item.areaName}}</text>
+        </view>
+        <text class="tag {{item.statusTag}}">{{item.statusText}}</text>
+      </view>
+      <view class="row-between"><text class="text-sm">使用时段</text><text class="text-md">{{item.timeText}}</text></view>
+      <view class="row-between" style="margin-top:8rpx"><text class="text-sm">签到码</text><text class="text-md bold text-primary">{{item.signCode || '—'}}</text></view>
+      <view wx:if="{{item.countdownText}}" class="tip {{item.urgent ? '' : 'tip-info'}}" style="margin-top:16rpx">
+        {{item.countdownText}}
+      </view>
+      <view wx:if="{{item.remark}}" class="text-xs" style="margin-top:12rpx">备注：{{item.remark}}</view>
+      <view wx:if="{{item.hasAction}}" class="divider"></view>
+      <view class="btn-row" wx:if="{{item.hasAction}}" style="flex-wrap:wrap">
+        <button wx:if="{{item.canCheckIn}}" class="btn btn-sm" data-id="{{item._id}}" data-seat="{{item.seatCode}}" bindtap="onCheckIn">到馆签到</button>
+        <button wx:if="{{item.canLeave}}" class="btn btn-sm btn-ghost" data-id="{{item._id}}" bindtap="onLeave">暂离登记</button>
+        <button wx:if="{{item.canResume}}" class="btn btn-sm" data-id="{{item._id}}" bindtap="onResume">返回座位</button>
+        <button wx:if="{{item.canFinish}}" class="btn btn-sm btn-outline" data-id="{{item._id}}" bindtap="onFinish">结束使用</button>
+        <button wx:if="{{item.canCancel}}" class="btn btn-sm btn-danger" data-id="{{item._id}}" bindtap="onCancel">取消预约</button>
+      </view>
+    </view>
+  </state-view>
+
+  <view class="tip tip-info" style="margin-top:8rpx">
+    暂离登记保留 {{rules.tempLeaveMinutes}} 分钟，超时未返回将自动释放座位；爽约 {{rules.noShowLimit}} 次将暂停线上预约资格 {{rules.blacklistDays}} 天。
+  </view>
+</view>

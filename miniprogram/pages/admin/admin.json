@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "管理者工作台",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "stat-card": "../../components/stat-card/stat-card",
+    "state-view": "../../components/state-view/state-view"
+  }
+}

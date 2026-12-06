@@ -1,0 +1,1 @@
+.btn-row > .btn { flex: 1 1 44%; min-width: 44%; margin-bottom: 8rpx; }

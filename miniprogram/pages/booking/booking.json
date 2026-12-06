@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "座位预约",
+  "usingComponents": {
+    "state-view": "../../components/state-view/state-view"
+  }
+}

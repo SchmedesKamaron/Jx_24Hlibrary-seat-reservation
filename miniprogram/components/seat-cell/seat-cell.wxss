@@ -1,0 +1,9 @@
+.seat-cell { height: 96rpx; border-radius: 14rpx; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 2rpx solid transparent; }
+.seat-code { font-size: 26rpx; font-weight: 700; }
+.seat-state { font-size: 19rpx; margin-top: 2rpx; opacity: .9; }
+.seat-free { background: #E6F6EE; color: #237A52; border-color: #BCE6D0; }
+.seat-reserved { background: #FDF3E3; color: #B87615; border-color: #F3D9A8; }
+.seat-occupied { background: #FDECEC; color: #B54541; border-color: #F5C8C6; }
+.seat-temporary { background: #E9F2FC; color: #2E6FB7; border-color: #C6DDF5; }
+.seat-maintenance { background: #EFF2F5; color: #7A8795; border-color: #DDE3E9; }
+.seat-walk_in { background: #F1F4F8; color: #6B7785; border-color: #DDE3E9; }

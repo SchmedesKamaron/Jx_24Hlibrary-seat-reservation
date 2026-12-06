@@ -1,0 +1,67 @@
+<view class="page">
+  <view class="section-title">预约规则配置</view>
+  <view class="text-xs" style="margin:0 4rpx 20rpx">规则保存后立即对所有读者端生效；定时清理任务按新规则执行。</view>
+
+  <state-view state="{{state}}" errorText="{{errorText}}" bind:retry="load">
+    <view class="card">
+      <view class="card-title" style="margin-bottom:8rpx">预约时限</view>
+      <view class="form-item">
+        <view class="form-label">可提前预约天数（天）</view>
+        <input class="form-input" type="number" value="{{form.maxAdvanceDays}}" data-field="maxAdvanceDays" bindinput="onInput" />
+      </view>
+      <view class="form-item">
+        <view class="form-label">时段粒度（分钟）</view>
+        <input class="form-input" type="number" value="{{form.slotMinutes}}" data-field="slotMinutes" bindinput="onInput" />
+      </view>
+      <view class="form-item">
+        <view class="form-label">单次最长时长（分钟）</view>
+        <input class="form-input" type="number" value="{{form.maxDurationMinutes}}" data-field="maxDurationMinutes" bindinput="onInput" />
+      </view>
+      <view class="form-item">
+        <view class="form-label">每人每日预约次数上限</view>
+        <input class="form-input" type="number" value="{{form.dailyMaxBookings}}" data-field="dailyMaxBookings" bindinput="onInput" />
+      </view>
+      <view class="form-item" style="border-bottom:none">
+        <view class="form-label">开放时段（分钟，24 小时空间为 0 — 1440）</view>
+        <view class="row gap-16">
+          <input class="form-input flex1" type="number" value="{{form.openMinutes}}" data-field="openMinutes" bindinput="onInput" />
+          <text class="text-sm">至</text>
+          <input class="form-input flex1" type="number" value="{{form.closeMinutes}}" data-field="closeMinutes" bindinput="onInput" />
+        </view>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="card-title" style="margin-bottom:8rpx">签到与暂离</view>
+      <view class="tip tip-info" style="margin-bottom:8rpx">
+        函件建议与馆内现行「暂离登记、50 分钟座位保留」制度衔接，默认值即 50 分钟。
+      </view>
+      <view class="form-item">
+        <view class="form-label">签到宽限（分钟，逾期自动释放）</view>
+        <input class="form-input" type="number" value="{{form.checkInGraceMinutes}}" data-field="checkInGraceMinutes" bindinput="onInput" />
+      </view>
+      <view class="form-item" style="border-bottom:none">
+        <view class="form-label">暂离座位保留（分钟）</view>
+        <input class="form-input" type="number" value="{{form.tempLeaveMinutes}}" data-field="tempLeaveMinutes" bindinput="onInput" />
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="card-title" style="margin-bottom:8rpx">爽约约束</view>
+      <view class="form-item">
+        <view class="form-label">触发限制的累计爽约次数</view>
+        <input class="form-input" type="number" value="{{form.noShowLimit}}" data-field="noShowLimit" bindinput="onInput" />
+      </view>
+      <view class="form-item" style="border-bottom:none">
+        <view class="form-label">限制天数（天）</view>
+        <input class="form-input" type="number" value="{{form.blacklistDays}}" data-field="blacklistDays" bindinput="onInput" />
+      </view>
+    </view>
+
+    <view class="btn-row">
+      <button class="btn btn-plain" bindtap="resetDefault">恢复建议默认值</button>
+      <button class="btn" disabled="{{saving}}" bindtap="onSave">{{saving ? '保存中…' : '保存规则'}}</button>
+    </view>
+    <view class="text-xs" style="margin-top:20rpx">最近更新：{{updatedAtText}} ｜ 操作人：{{updatedByText}}</view>
+  </state-view>
+</view>

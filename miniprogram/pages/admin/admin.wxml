@@ -1,0 +1,85 @@
+<view class="page">
+  <view class="hero" style="padding:32rpx">
+    <view class="hero-title" style="font-size:34rpx">管理者工作台</view>
+    <view class="hero-desc">座位态势 · 预约秩序 · 巡查处置</view>
+    <view class="hero-meta">统计时间 {{updatedAtText}}</view>
+  </view>
+
+  <state-view state="{{state}}" errorText="{{errorText}}" bind:retry="load">
+    <view class="card">
+      <view class="card-title" style="margin-bottom:20rpx">实时座位态势</view>
+      <view class="stats-grid">
+        <stat-card label="总席位" value="{{stats.total}}" unit="席" />
+        <stat-card label="空闲" value="{{stats.free}}" unit="席" tone="#2E9E6B" />
+        <stat-card label="在座" value="{{stats.occupied}}" unit="席" tone="#D9534F" />
+        <stat-card label="空闲率" value="{{stats.freeRate}}" unit="%" tone="#E39B3A" />
+      </view>
+      <view class="stats-grid" style="margin-top:16rpx">
+        <stat-card label="待签到" value="{{stats.reserved}}" unit="单" tone="#E39B3A" />
+        <stat-card label="暂离中" value="{{stats.temporary}}" unit="席" tone="#4A90D9" />
+        <stat-card label="现场取号" value="{{stats.walkIn}}" unit="席" />
+        <stat-card label="维护停用" value="{{stats.maintenance}}" unit="席" tone="#9AA5B1" />
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="card-title" style="margin-bottom:20rpx">今日运行指标</view>
+      <view class="stats-grid">
+        <stat-card label="今日预约" value="{{stats.todayBookings}}" unit="单" />
+        <stat-card label="已签到" value="{{stats.todayCheckIns}}" unit="单" tone="#2E9E6B" />
+        <stat-card label="今日爽约" value="{{stats.todayNoShows}}" unit="单" tone="#D9534F" />
+        <stat-card label="爽约率" value="{{stats.noShowRate}}" unit="%" tone="#E39B3A" />
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="card-title" style="margin-bottom:20rpx">分区占用情况</view>
+      <view wx:if="{{areaRows.length === 0}}" class="text-sm">暂无分区数据</view>
+      <view wx:for="{{areaRows}}" wx:key="_id" class="bar-row">
+        <text class="bar-label ellipsis">{{item.name}}</text>
+        <view class="bar-track"><view class="bar-fill" style="width:{{item.usedPercent}}%"></view></view>
+        <text class="bar-value">{{item.used}}/{{item.total}}</text>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="card-title" style="margin-bottom:8rpx">近 7 日预约量</view>
+      <view class="text-xs">用于研判高峰时段、安排巡查班次</view>
+      <view style="margin-top:24rpx">
+        <view wx:for="{{dailyRows}}" wx:key="date" class="bar-row">
+          <text class="bar-label">{{item.label}}</text>
+          <view class="bar-track"><view class="bar-fill" style="width:{{item.percent}}%"></view></view>
+          <text class="bar-value">{{item.count}} 单</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="card-title" style="margin-bottom:20rpx">功能板块</view>
+      <view class="admin-nav">
+        <view class="admin-nav-item" bindtap="go" data-url="/pages/admin-seats/admin-seats"><text class="admin-nav-icon">▣</text>座位管理</view>
+        <view class="admin-nav-item" bindtap="go" data-url="/pages/admin-orders/admin-orders"><text class="admin-nav-icon">≡</text>预约订单</view>
+        <view class="admin-nav-item" bindtap="go" data-url="/pages/admin-patrol/admin-patrol"><text class="admin-nav-icon">◷</text>暂离巡查</view>
+        <view class="admin-nav-item" bindtap="go" data-url="/pages/admin-violations/admin-violations"><text class="admin-nav-icon">⚑</text>违规处理</view>
+        <view class="admin-nav-item" bindtap="go" data-url="/pages/admin-rules/admin-rules"><text class="admin-nav-icon">☷</text>规则配置</view>
+        <view class="admin-nav-item" bindtap="go" data-url="/pages/admin-notices/admin-notices"><text class="admin-nav-icon">▦</text>公告发布</view>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="row-between" style="margin-bottom:20rpx">
+        <text class="card-title">最近操作日志</text>
+        <button class="btn btn-sm btn-ghost" bindtap="runCleanup">立即执行逾期清理</button>
+      </view>
+      <view wx:if="{{logs.length === 0}}" class="text-sm">暂无操作记录</view>
+      <view wx:for="{{logs}}" wx:key="_id" class="table-row">
+        <view class="cell"><view class="text-sm bold">{{item.actionText}}</view><view class="text-xs">{{item.detail}}</view></view>
+        <text class="cell-sm text-xs">{{item.createdAtText}}</text>
+      </view>
+    </view>
+
+    <view class="tip tip-info">
+      线上预约是现行现场管理制度的数字化补充。号牌取座、暂离登记、50 分钟座位保留与定时巡查清理仍然有效，系统数据应与现场实际情况定期核对。
+    </view>
+  </state-view>
+</view>

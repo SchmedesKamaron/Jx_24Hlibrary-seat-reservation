@@ -1,0 +1,35 @@
+<view class="page page-tab">
+  <view class="card" style="display:flex;align-items:center;gap:24rpx">
+    <view class="avatar">{{avatarText}}</view>
+    <view class="flex1">
+      <view class="text-lg">{{user.nickName || '读者'}}</view>
+      <view class="text-xs" style="margin-top:6rpx">{{roleText}} ｜ ID {{user.shortId || '—'}}</view>
+    </view>
+    <text class="tag {{user.blacklisted ? 'tag-busy' : 'tag-free'}}">{{user.blacklisted ? '预约受限' : '状态正常'}}</text>
+  </view>
+
+  <view class="card">
+    <view class="card-title" style="margin-bottom:20rpx">使用信用</view>
+    <view class="stats-grid">
+      <view class="stats-item"><view class="text-xs">累计预约</view><view class="text-lg">{{user.totalBookings || 0}}</view></view>
+      <view class="stats-item"><view class="text-xs">爽约次数</view><view class="text-lg {{user.noShowCount ? 'text-danger' : ''}}">{{user.noShowCount || 0}}</view></view>
+      <view class="stats-item"><view class="text-xs">信用分</view><view class="text-lg">{{user.credit != null ? user.credit : 100}}</view></view>
+    </view>
+    <view class="text-xs" style="margin-top:16rpx">累计爽约达 {{rules.noShowLimit}} 次将暂停线上预约 {{rules.blacklistDays}} 天，可在管理端申诉处理。</view>
+  </view>
+
+  <view wx:for="{{menuGroups}}" wx:key="key" class="card" style="padding:0">
+    <view class="group-title">{{item.title}}</view>
+    <view wx:for="{{item.items}}" wx:for-item="menu" wx:key="key" class="menu-row" data-key="{{menu.key}}" bindtap="onMenuTap">
+      <text class="menu-icon">{{menu.icon}}</text>
+      <text class="flex1 text-md">{{menu.text}}</text>
+      <text wx:if="{{menu.badge}}" class="tag tag-primary">{{menu.badge}}</text>
+      <text class="text-xs">›</text>
+    </view>
+  </view>
+
+  <view class="tip tip-info">
+    本项目依据《关于建议依托微信公众号增设 24 小时图书馆座位实时查询与线上预约功能的函》（赣图读文〔2026〕4 号）的建议设计，线上预约定位为现行现场管理制度的数字化补充。
+  </view>
+  <view class="text-xs" style="text-align:center;margin-top:24rpx">Library Seat Reservation · MIT License · v1.0.0</view>
+</view>

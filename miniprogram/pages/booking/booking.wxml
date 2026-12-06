@@ -1,0 +1,76 @@
+<view class="page page-tab">
+  <view class="hero" style="padding:28rpx 32rpx">
+    <view class="hero-title" style="font-size:32rpx">线上座位预约</view>
+    <view class="hero-desc">选择日期与时段，到馆后凭签到码签到使用</view>
+  </view>
+
+  <state-view state="{{state}}" errorText="{{errorText}}" bind:retry="load" emptyText="该座位当前不可预约">
+    <view class="card">
+      <view class="row-between">
+        <view>
+          <view class="text-lg">{{seat.code}} <text class="text-sm">· {{seat.areaName}}</text></view>
+          <view class="text-xs" style="margin-top:6rpx">{{seat.featureText}}</view>
+        </view>
+        <text class="tag {{seat.statusTag}}">{{seat.statusText}}</text>
+      </view>
+      <view class="divider"></view>
+      <view class="row gap-16">
+        <text class="text-sm">电源 {{seat.power ? '有' : '无'}}</text>
+        <text class="text-sm">靠窗 {{seat.nearWindow ? '是' : '否'}}</text>
+        <text class="text-sm">楼层 {{seat.floor || '—'}}</text>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="card-title" style="margin-bottom:8rpx">1. 选择日期</view>
+      <view class="text-xs">最多可提前 {{rules.maxAdvanceDays}} 天预约</view>
+      <view class="chip-row" style="margin-top:20rpx">
+        <view wx:for="{{dates}}" wx:key="value"
+              class="chip {{item.value === date ? 'chip-active' : ''}}"
+              data-value="{{item.value}}" bindtap="onDateTap">{{item.label}} {{item.week}}</view>
+      </view>
+
+      <view class="form-item" style="margin-top:28rpx">
+        <view class="card-title" style="margin-bottom:8rpx">2. 选择开始时间</view>
+        <view class="text-xs">按 {{rules.slotMinutes}} 分钟为粒度，灰色为已过去的时间</view>
+        <scroll-view scroll-x class="time-scroll" style="margin-top:20rpx" show-scrollbar="{{false}}">
+          <view class="chip-row" style="flex-wrap:nowrap">
+            <view wx:for="{{timePoints}}" wx:key="value"
+                  class="chip {{item.disabled ? 'chip-disabled' : ''}} {{item.value === startMinutes ? 'chip-active' : ''}}"
+                  data-value="{{item.value}}" data-disabled="{{item.disabled}}" bindtap="onTimeTap">{{item.label}}</view>
+          </view>
+        </scroll-view>
+      </view>
+
+      <view class="form-item">
+        <view class="card-title" style="margin-bottom:8rpx">3. 选择使用时长</view>
+        <view class="text-xs">单次最长 {{rules.maxDurationText}}</view>
+        <view class="chip-row" style="margin-top:20rpx">
+          <view wx:for="{{durations}}" wx:key="value"
+                class="chip {{item.value === durationMinutes ? 'chip-active' : ''}} {{item.disabled ? 'chip-disabled' : ''}}"
+                data-value="{{item.value}}" data-disabled="{{item.disabled}}" bindtap="onDurationTap">{{item.label}}</view>
+        </view>
+      </view>
+
+      <view class="form-item" style="border-bottom:none">
+        <view class="card-title" style="margin-bottom:8rpx">4. 确认预约时段</view>
+        <view class="confirm-box">
+          <view class="row-between"><text class="text-sm">日期</text><text class="text-md bold">{{dateText}}</text></view>
+          <view class="row-between" style="margin-top:10rpx"><text class="text-sm">时段</text><text class="text-md bold text-primary">{{rangeText}}</text></view>
+        </view>
+      </view>
+    </view>
+
+    <view class="tip">
+      预约规则：需在开始时间后 {{rules.checkInGraceMinutes}} 分钟内到馆签到，逾期座位自动释放并计入爽约；使用期间可办理一次暂离登记，保留 {{rules.tempLeaveMinutes}} 分钟；累计爽约 {{rules.noShowLimit}} 次将暂停线上预约 {{rules.blacklistDays}} 天。
+    </view>
+    <view class="tip tip-info" style="margin-top:16rpx">
+      线上预约是可选增值服务，不替代现场号牌取座。未预约读者仍可直接到馆取号就座，老年读者及不熟悉智能设备操作者不受影响。
+    </view>
+
+    <button class="btn btn-block" style="margin-top:32rpx" disabled="{{!canSubmit || submitting}}" bindtap="submit">
+      {{submitting ? '提交中…' : '提交预约申请'}}
+    </button>
+    <view class="text-xs" style="text-align:center;margin-top:16rpx" bindtap="goIndex">返回实时座位图 ›</view>
+  </state-view>
+</view>

@@ -1,0 +1,49 @@
+<view class="page">
+  <view class="row-between" style="margin:8rpx 4rpx 24rpx">
+    <text class="text-lg">公告发布</text>
+    <button class="btn btn-sm" bindtap="openCreate">＋ 新建公告</button>
+  </view>
+
+  <state-view state="{{state}}" errorText="{{errorText}}" bind:retry="load" emptyText="暂无公告，点击右上角新建">
+    <view wx:for="{{list}}" wx:key="_id" class="list-item">
+      <view class="list-head">
+        <text class="text-md bold flex1 ellipsis">{{item.title}}</text>
+        <text class="tag {{item.published ? 'tag-free' : 'tag-plain'}}">{{item.published ? '已发布' : '草稿'}}</text>
+      </view>
+      <view class="text-sm ellipsis">{{item.summaryText}}</view>
+      <view class="row gap-12" style="margin-top:14rpx">
+        <text class="tag tag-plain">{{item.typeText}}</text>
+        <text wx:if="{{item.pinned}}" class="tag tag-primary">置顶</text>
+        <text class="text-xs">{{item.createdAtText}}</text>
+      </view>
+      <view class="divider"></view>
+      <view class="btn-row">
+        <button class="btn btn-sm btn-outline" data-id="{{item._id}}" bindtap="openEdit">编辑</button>
+        <button class="btn btn-sm btn-ghost" data-id="{{item._id}}" data-published="{{item.published ? '1' : '0'}}" bindtap="onTogglePublish">{{item.published ? '下线' : '发布'}}</button>
+        <button class="btn btn-sm btn-danger" data-id="{{item._id}}" bindtap="onDelete">删除</button>
+      </view>
+    </view>
+  </state-view>
+
+  <view wx:if="{{showForm}}" class="mask" bindtap="closeForm">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-title">{{form._id ? '编辑公告' : '新建公告'}}</view>
+      <view class="sheet-label">标题 *</view>
+      <input class="form-input" placeholder="如：关于 24 小时阅览区座位管理的提示" value="{{form.title}}" data-field="title" bindinput="onInput" />
+      <view class="sheet-label">正文 *</view>
+      <textarea class="form-textarea" placeholder="输入公告正文，支持换行" value="{{form.content}}" data-field="content" bindinput="onInput" />
+      <view class="sheet-label">类型</view>
+      <picker range="{{typeNames}}" value="{{typeIndex}}" bindchange="onTypePick">
+        <view class="form-input picker-value">{{typePickedName}} <text class="text-xs">请选择 ›</text></view>
+      </picker>
+      <view class="sheet-label">置顶显示</view>
+      <switch checked="{{form.pinned}}" data-field="pinned" bindchange="onSwitch" />
+      <view class="sheet-label">立即发布（否则保存为草稿）</view>
+      <switch checked="{{form.published}}" data-field="published" bindchange="onSwitch" />
+      <view class="btn-row" style="margin-top:32rpx">
+        <button class="btn btn-plain" bindtap="closeForm">取消</button>
+        <button class="btn" bindtap="onSave">保存</button>
+      </view>
+    </view>
+  </view>
+</view>

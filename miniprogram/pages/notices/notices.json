@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "公告与到馆指南",
+  "usingComponents": {
+    "state-view": "../../components/state-view/state-view"
+  }
+}

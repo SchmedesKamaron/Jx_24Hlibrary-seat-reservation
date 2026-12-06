@@ -1,0 +1,38 @@
+<view class="page">
+  <view class="hero" style="padding:32rpx">
+    <view class="hero-title" style="font-size:34rpx">到馆签到</view>
+    <view class="hero-desc">签到后座位转为「使用中」，暂离请在我的预约中登记</view>
+  </view>
+
+  <view wx:if="{{reservationId}}" class="card">
+    <view class="row-between">
+      <text class="text-lg">{{seat || '本次预约'}}</text>
+      <text class="tag tag-reserved">待签到</text>
+    </view>
+    <view class="text-sm" style="margin-top:12rpx">已识别到你的预约，点击下方按钮即可完成签到。</view>
+  </view>
+
+  <view class="card">
+    <view class="card-title">方式一 · 凭预约直接签到</view>
+    <button class="btn btn-block" style="margin-top:20rpx" disabled="{{!reservationId || submitting}}" bindtap="submitByReservation">
+      {{submitting ? '签到中…' : '确认到馆签到'}}
+    </button>
+    <view class="divider"></view>
+    <view class="card-title">方式二 · 输入签到码</view>
+    <view class="text-xs" style="margin-top:6rpx">适用于馆员协助签到或使用纸质签到码的场景</view>
+    <input class="form-input" style="margin-top:20rpx" type="number" maxlength="6"
+           placeholder="请输入 6 位签到码" value="{{signCode}}" bindinput="onCodeInput" />
+    <view class="btn-row" style="margin-top:20rpx">
+      <button class="btn btn-ghost" bindtap="scanCode">扫码录入</button>
+      <button class="btn" disabled="{{signCode.length < 4 || submitting}}" bindtap="submitByCode">签到</button>
+    </view>
+  </view>
+
+  <view class="tip">
+    签到宽限为预约开始时间后 {{rules.checkInGraceMinutes}} 分钟。逾期未签到，系统将自动释放座位并记一次爽约；累计 {{rules.noShowLimit}} 次将暂停线上预约资格 {{rules.blacklistDays}} 天。
+  </view>
+  <view class="tip tip-info" style="margin-top:16rpx">
+    现场号牌取座的读者无需线上签到，仍按馆内现行号牌取座、暂离登记制度执行。
+  </view>
+  <button class="btn btn-plain btn-block" style="margin-top:32rpx" bindtap="goOrders">查看我的预约</button>
+</view>

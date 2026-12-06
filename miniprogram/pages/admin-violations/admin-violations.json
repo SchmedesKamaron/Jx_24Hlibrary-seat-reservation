@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "违规与预约限制",
+  "usingComponents": {
+    "state-view": "../../components/state-view/state-view"
+  }
+}

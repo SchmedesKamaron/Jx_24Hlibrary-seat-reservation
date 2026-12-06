@@ -1,0 +1,2 @@
+page { background: #F4F6F9; }
+.content-text { font-size: 27rpx; line-height: 1.9; color: #334155; white-space: pre-wrap; }
