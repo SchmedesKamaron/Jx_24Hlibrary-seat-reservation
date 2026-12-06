@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v6
         with:
           # 使用事件对应的分支/PR 引用，避免临时 SHA 尚未成为远程引用时 Checkout 失败。
           ref: ${{ github.ref }}
