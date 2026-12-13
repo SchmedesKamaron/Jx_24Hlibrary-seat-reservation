@@ -90,7 +90,7 @@ exports.main = async (event) => {
     const now = Date.now()
     const result = { createdCollections: created, rules: 0, areas: 0, seats: 0, notices: 0 }
 
-    // 默认规则（与函件建议及馆内现行制度衔接）
+    // 默认规则（与馆内现行制度衔接）
     const ruleRes = await db.collection(COL.RULES).where({ key: 'default' }).limit(1).get()
     if (!ruleRes.data.length) {
       await db.collection(COL.RULES).add({

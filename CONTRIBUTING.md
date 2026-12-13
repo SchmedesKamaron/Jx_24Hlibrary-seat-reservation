@@ -5,7 +5,7 @@
 ## 提交 Issue
 
 - **Bug**：使用 `.github/ISSUE_TEMPLATE/bug_report.md` 模板，注明基础库版本、云函数名称、错误码 `code` 与复现步骤。请勿粘贴 openid、Token、AppSecret 等敏感信息。
-- **功能建议**：使用 `feature_request.md` 模板，说明该功能如何服务于函件提出的三条建议，以及是否影响「现场号牌取座」这一普惠通道。
+- **功能建议**：使用 `feature_request.md` 模板，说明该功能如何服务于项目设计目标，以及是否影响「现场号牌取座」这一普惠通道。
 
 ## 提交 Pull Request
 
