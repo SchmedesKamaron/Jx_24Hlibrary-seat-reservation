@@ -2,7 +2,7 @@ const auth = require('./utils/auth')
 
 App({
   globalData: {
-    appName: '赣图 24 小时阅览空间',
+    appName: '江西电力职业技术学院图书馆 24 小时阅览空间',
     userInfo: null,
     rules: null,
     cloudReady: false,

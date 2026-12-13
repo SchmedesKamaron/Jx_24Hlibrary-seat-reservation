@@ -29,7 +29,7 @@
   </view>
 
   <view class="tip tip-info">
-    本项目依据《关于建议依托微信公众号增设 24 小时图书馆座位实时查询与线上预约功能的函》（赣图读文〔2026〕4 号）的建议设计，线上预约定位为现行现场管理制度的数字化补充。
+    线上预约定位为现行现场管理制度的数字化补充，现场号牌取座通道始终保留。
   </view>
-  <view class="text-xs" style="text-align:center;margin-top:24rpx">Library Seat Reservation · MIT License · v1.0.0</view>
+  <view class="text-xs" style="text-align:center;margin-top:24rpx">江西电力职业技术学院图书馆 · 24 小时阅览空间 · MIT License · v1.0.0</view>
 </view>

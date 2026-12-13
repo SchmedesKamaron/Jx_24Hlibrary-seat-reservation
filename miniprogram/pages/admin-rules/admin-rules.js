@@ -3,7 +3,7 @@ const auth = require('../../utils/auth')
 const format = require('../../utils/format')
 const { CLOUD_FUNCTIONS } = require('../../utils/constants')
 
-// 与函件建议及馆内现行制度衔接的默认规则
+// 与馆内现行制度衔接的默认规则
 const DEFAULTS = {
   maxAdvanceDays: 2,
   slotMinutes: 30,
@@ -49,7 +49,7 @@ Page({
 
   resetDefault() {
     wx.showModal({
-      title: '恢复默认值', content: '将表单恢复为函件建议默认值（含暂离保留 50 分钟），保存后生效。',
+      title: '恢复默认值', content: '将表单恢复为推荐默认值（含暂离保留 50 分钟），保存后生效。',
       success: (r) => { if (r.confirm) this.setData({ form: { ...DEFAULTS } }) }
     })
   },

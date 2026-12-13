@@ -34,7 +34,7 @@
     <view class="card">
       <view class="card-title" style="margin-bottom:8rpx">签到与暂离</view>
       <view class="tip tip-info" style="margin-bottom:8rpx">
-        函件建议与馆内现行「暂离登记、50 分钟座位保留」制度衔接，默认值即 50 分钟。
+        与馆内现行「暂离登记、50 分钟座位保留」制度衔接，默认值即 50 分钟。
       </view>
       <view class="form-item">
         <view class="form-label">签到宽限（分钟，逾期自动释放）</view>
