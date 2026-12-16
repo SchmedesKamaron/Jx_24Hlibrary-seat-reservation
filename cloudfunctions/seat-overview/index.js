@@ -3,7 +3,7 @@ const cloud = require('wx-server-sdk')
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
 const _ = db.command
-const COL = { AREAS: 'areas', SEATS: 'seats', RULES: 'rules', NOTICES: 'notices' }
+const COL = { FLOORS: 'floors', AREAS: 'areas', SEATS: 'seats', RULES: 'rules', NOTICES: 'notices' }
 const ok = (data) => ({ ok: true, data: data === undefined ? {} : data })
 const fail = (code, message) => ({ ok: false, code, message })
 const DEFAULT_RULES = {
@@ -25,14 +25,15 @@ async function getAll(collectionName, orderField, direction) {
 
 exports.main = async () => {
   try {
-    const [areas, seats, noticeRes] = await Promise.all([
+    const [floors, areas, seats, noticeRes] = await Promise.all([
+      getAll(COL.FLOORS, 'sort', 'asc').catch(() => []),
       getAll(COL.AREAS, 'sort', 'asc'),
       getAll(COL.SEATS, 'code', 'asc'),
       db.collection(COL.NOTICES).where({ published: true }).orderBy('pinned', 'desc').orderBy('createdAt', 'desc').limit(1).get()
     ])
     const stats = {
       total: seats.length, free: 0, reserved: 0, occupied: 0,
-      temporary: 0, walkIn: 0, maintenance: 0, freeRate: 0, areaCount: areas.length
+      temporary: 0, walkIn: 0, maintenance: 0, freeRate: 0, areaCount: areas.length, floorCount: floors.length
     }
     const areaCount = {}
     areas.forEach((a) => { areaCount[a._id] = { total: 0, free: 0 } })
@@ -47,15 +48,26 @@ exports.main = async () => {
       if (c) { c.total++; if (s.status === 'free') c.free++ }
     })
     stats.freeRate = stats.total ? Math.round(stats.free / stats.total * 100) : 0
-    const decoratedAreas = areas.map((a) => Object.assign({}, a, areaCount[a._id] || { total: 0, free: 0 }))
+    const floorMap = {}
+    floors.forEach((f) => { floorMap[f._id] = f })
+    const decoratedAreas = areas.map((a) => Object.assign({}, a, areaCount[a._id] || { total: 0, free: 0 }, {
+      floorName: floorMap[a.floorId] ? floorMap[a.floorId].name : (a.floor || '未分层')
+    }))
+    const decoratedFloors = floors.map((f) => ({
+      _id: f._id, name: f.name, sort: f.sort,
+      roomCount: decoratedAreas.filter((a) => a.floorId === f._id).length,
+      seatCount: decoratedAreas.filter((a) => a.floorId === f._id).reduce((s, a) => s + a.total, 0)
+    }))
     const ruleRes = await db.collection(COL.RULES).where({ key: 'default' }).limit(1).get().catch(() => ({ data: [] }))
     const rules = ruleRes.data.length ? Object.assign({}, DEFAULT_RULES, ruleRes.data[0]) : DEFAULT_RULES
     return ok({
+      floors: decoratedFloors,
       areas: decoratedAreas,
       seats: seats.map((s) => ({
         _id: s._id, areaId: s.areaId, areaName: s.areaName || '', code: s.code,
         status: s.status, power: !!s.power, nearWindow: !!s.nearWindow,
-        quiet: !!s.quiet, floor: s.floor || '', note: s.note || '', updatedAt: s.updatedAt || 0
+        quiet: !!s.quiet, floor: s.floor || '', floorId: s.floorId || '',
+        note: s.note || '', updatedAt: s.updatedAt || 0
       })),
       stats, rules, notices: noticeRes.data || [],
       pagination: { page: 1, pageSize: seats.length, total: seats.length, hasMore: false },

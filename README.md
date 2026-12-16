@@ -3,7 +3,7 @@
 [mail me](mailto:zoexiong@fantastic-studio.top?subject=【Github】江西电力职业技术学院图书馆%2024%20小时座位实时查询与线上预约小程序)
 
 
-> 一个可直接导入微信开发者工具、可直接推送到 GitHub 的**完整源码工程**：微信原生小程序（读者端 ＋ 馆员管理端）＋ 微信云开发后端（17 个云函数、10 个数据集合、定时清理任务）。
+> 一个可直接导入微信开发者工具、可直接推送到 GitHub 的**完整源码工程**：微信原生小程序（读者端 ＋ 馆员管理端）＋ 微信云开发后端（18 个云函数、11 个数据集合、定时清理任务）。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Validate](https://github.com/SchmedesKamaron/Jx_24Hlibrary-seat-reservation/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SchmedesKamaron/Jx_24Hlibrary-seat-reservation/actions/workflows/ci.yml)
@@ -41,11 +41,12 @@
 | 公告与指南 | `pages/notices` `pages/notice-detail` | 已发布公告列表、到馆指南全文 |
 | 个人中心 | `pages/profile` | 微信身份、角色标签、累计预约 / 爽约 / 信用分、昵称设置、管理端入口（仅馆员可见） |
 
-### 管理者端（7 个板块，需 `admin` / `super_admin` 角色）
+### 管理者端（8 个板块，需 `admin` / `super_admin` 角色）
 
 | 板块 | 页面 | 主要能力 |
 | --- | --- | --- |
 | 数据看板 | `pages/admin` | 实时座位态势、今日预约 / 签到 / 爽约率、分区占用条、近 7 日预约量、最近操作日志、手动触发逾期清理 |
+| 楼层与自习室 | `pages/admin-space` | 楼层 CRUD、自习室 CRUD、按座位数自动生成 / 同步座位（有预约的座位保留）、读者端按楼层 → 自习室展示 |
 | 座位管理 | `pages/admin-seats` | 分区创建、席位 CRUD、批量生成席位、状态切换（空闲 / 维护 / 现场取号）、删除保护 |
 | 预约订单 | `pages/admin-orders` | 按状态筛选全量订单、协助签到、强制释放 |
 | 暂离巡查 | `pages/admin-patrol` | 暂离倒计时清单、待签到 / 逾期清单、现场号牌取座登记与清座、一键清理 |
@@ -116,10 +117,11 @@ library-seat-reservation/
 │   ├── components/              # stat-card / seat-cell / state-view
 │   ├── utils/                   # cloud / auth / constants / format
 │   └── images/                  # 8 个 tabBar 图标（源码附带 PNG 生成脚本）
-├── cloudfunctions/              # 17 个云函数，每个含 index.js + package.json
+├── cloudfunctions/              # 18 个云函数，每个含 index.js + package.json
 │   ├── login/ seat-overview/ my-reservations/
 │   ├── reservation-create/ reservation-cancel/
 │   ├── check-in/ leave-temp/ resume-seat/ finish-seat/
+│   ├── admin-space/             # 楼层 / 自习室 / 座位数配置管理
 │   ├── admin-seat/ admin-order/ admin-stats/
 │   ├── admin-rules/ admin-violation/ notice/
 │   ├── release-timer/           # 含 config.json 定时触发器
@@ -130,6 +132,7 @@ library-seat-reservation/
 │   └── generate-tab-icons.py    # 复现 tabBar 图标
 ├── tests/
 │   ├── reservation.test.js      # 业务逻辑与模拟并发测试
+│   ├── admin-space.test.js      # 楼层 / 自习室 / 座位同步测试
 │   ├── helpers/mock-cloud.js    # 模拟 CloudBase 语义
 │   └── integration/             # 真实 CloudBase 集成测试（需独立环境）
 ├── .github/                     # Issue / PR 模板 + CI
@@ -156,8 +159,8 @@ library-seat-reservation/
 1. **解压源码**，用微信开发者工具「导入项目」，选择本目录（根目录即含 `project.config.json` 的目录）。
 2. **填写 AppID**：编辑 `project.config.json` 的 `appid`，替换 `touristappid`。
 3. **开通云开发**：开发者工具顶部「云开发」→ 开通 → 创建环境。`app.js` 使用 `DYNAMIC_CURRENT_ENV`，会自动绑定当前环境，无需改代码。
-4. **部署云函数**：在 `cloudfunctions/` 下**逐个**右键 →「上传并部署：云端安装依赖」。共 17 个；`release-timer` 上传后会在云端按 `config.json` 注册每 5 分钟的定时触发器。
-5. **初始化数据**：在云开发控制台调用 `init-database` 云函数（幂等），将创建 10 个集合、默认规则、3 个分区、30 个示例席位与 2 篇公告。然后编译预览即可。
+4. **部署云函数**：在 `cloudfunctions/` 下**逐个**右键 →「上传并部署：云端安装依赖」。共 18 个；`release-timer` 上传后会在云端按 `config.json` 注册每 5 分钟的定时触发器。
+5. **初始化数据**：在云开发控制台调用 `init-database` 云函数（幂等），将创建 11 个集合、默认规则、2 个示例楼层、3 个示例自习室、30 个示例席位与 2 篇公告。然后编译预览即可。
 
 > 详细步骤、管理员配置、常见错误码见 [docs/05-部署指南.md](docs/05-部署指南.md)。
 
@@ -200,6 +203,7 @@ library-seat-reservation/
 | `check-in` | 凭预约编号或签到码签到 | 本人 |
 | `leave-temp` / `resume-seat` / `finish-seat` | 暂离登记 / 返回 / 结束使用 | 本人 |
 | `my-reservations` | 我的预约列表 + 规则 + 服务器时间 | 本人 |
+| `admin-space` | 楼层 / 自习室 CRUD、按座位数自动生成 / 同步 / 清理座位 | 馆员 |
 | `admin-seat` | 分区 / 席位增删改查、批量生成 | 馆员 |
 | `admin-order` | 订单筛选、巡查清单、协助签到、强制释放、现场取号 | 馆员 |
 | `admin-stats` | 看板统计、近 7 日趋势、操作日志 | 馆员 |
@@ -247,7 +251,7 @@ npm ci
 npm run check
 ```
 
-脚本检查：JSON 严格性、`app.json.pages` 四件套完整性、`tabBar` 图标真实存在、组件引用可解析、17 个云函数的 `index.js` / `package.json` / `exports.main` / `DYNAMIC_CURRENT_ENV`、必需交付物齐全，并运行 27 项业务自动化测试。GitHub Actions（`.github/workflows/ci.yml`）在 push 与 PR 时自动执行静态检查、语法检查和测试，并上传 TAP 测试结果。
+脚本检查：JSON 严格性、`app.json.pages` 四件套完整性、`tabBar` 图标真实存在、组件引用可解析、18 个云函数的 `index.js` / `package.json` / `exports.main` / `DYNAMIC_CURRENT_ENV`、必需交付物齐全，并运行 37 项业务自动化测试。GitHub Actions（`.github/workflows/ci.yml`）在 push 与 PR 时自动执行静态检查、语法检查和测试，并上传 TAP 测试结果。
 
 真实 CloudBase 集成测试默认不在 CI 中运行，避免访问生产数据：
 

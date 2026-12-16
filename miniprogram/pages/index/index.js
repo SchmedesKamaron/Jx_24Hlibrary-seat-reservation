@@ -10,6 +10,11 @@ Page({
     state: 'loading',
     errorText: '',
     areas: [],
+    floors: [],
+    visibleAreas: [],
+    visibleFloors: [],
+    activeFloorId: '',
+    activeFloorName: '全部楼层',
     seats: [],
     visibleSeats: [],
     activeArea: '',
@@ -63,18 +68,32 @@ Page({
           if (s.status === 'free') a.freeCount += 1
         })
         const decoratedAreas = areas.map((a) => areaMap[a._id])
+        const floors = res.floors || []
+
+        // 楼层筛选：选定楼层后只显示该楼层的自习室
+        const activeFloorId = this.data.activeFloorId || ''
+        const visibleAreas = activeFloorId
+          ? decoratedAreas.filter((a) => a.floorId === activeFloorId)
+          : decoratedAreas
+        const activeFloor = floors.find((f) => f._id === activeFloorId)
+
         let activeArea = this.data.activeArea
-        if (!activeArea || !areaMap[activeArea]) {
-          activeArea = decoratedAreas.length ? decoratedAreas[0]._id : ''
+        if (!activeArea || !visibleAreas.some((a) => a._id === activeArea)) {
+          activeArea = visibleAreas.length ? visibleAreas[0]._id : ''
         }
         const current = areaMap[activeArea] || {}
         this.setData({
           state: 'content',
           areas: decoratedAreas,
+          floors,
+          visibleAreas,
+          visibleFloors: floors,
+          activeFloorId,
+          activeFloorName: activeFloor ? activeFloor.name : '全部楼层',
           seats,
           visibleSeats: seats.filter((s) => s.areaId === activeArea),
           activeArea,
-          activeAreaName: current.name || '暂无分区',
+          activeAreaName: current.name || '暂无自习室',
           activeAreaDesc: current.description || '',
           stats: res.stats || this.data.stats,
           rules: { ...rules, maxDurationText: format.durationText(rules.maxDurationMinutes || 240) },
@@ -87,6 +106,25 @@ Page({
       .catch((err) => {
         this.setData({ state: 'error', errorText: err.message || '座位数据加载失败' })
       })
+  },
+
+  onFloorTap(e) {
+    const floorId = e.currentTarget.dataset.id || ''
+    const floor = this.data.floors.find((f) => f._id === floorId)
+    const visibleAreas = floorId
+      ? this.data.areas.filter((a) => a.floorId === floorId)
+      : this.data.areas
+    const activeArea = visibleAreas.length ? visibleAreas[0]._id : ''
+    const area = visibleAreas.find((a) => a._id === activeArea) || {}
+    this.setData({
+      activeFloorId: floorId,
+      activeFloorName: floor ? floor.name : '全部楼层',
+      visibleAreas,
+      activeArea,
+      activeAreaName: area.name || '暂无自习室',
+      activeAreaDesc: area.description || '',
+      visibleSeats: activeArea ? this.data.seats.filter((s) => s.areaId === activeArea) : []
+    })
   },
 
   onAreaTap(e) {

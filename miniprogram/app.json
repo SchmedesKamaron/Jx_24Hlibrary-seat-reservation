@@ -8,6 +8,7 @@
     "pages/notices/notices",
     "pages/notice-detail/notice-detail",
     "pages/admin/admin",
+    "pages/admin-space/admin-space",
     "pages/admin-seats/admin-seats",
     "pages/admin-orders/admin-orders",
     "pages/admin-patrol/admin-patrol",

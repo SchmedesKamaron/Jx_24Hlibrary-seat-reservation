@@ -6,7 +6,7 @@ const _ = db.command
 
 const TZ_OFFSET = 8 * 3600000 // 统一按北京时间（UTC+8）计算，云函数运行在 UTC
 const COL = {
-  AREAS: 'areas', SEATS: 'seats', RESERVATIONS: 'reservations',
+  FLOORS: 'floors', AREAS: 'areas', SEATS: 'seats', RESERVATIONS: 'reservations',
   USERS: 'users', RULES: 'rules', NOTICES: 'notices',
   VIOLATIONS: 'violations', LOGS: 'operationLogs'
 }
@@ -79,11 +79,17 @@ exports.main = async (event) => {
     const now = Date.now()
 
     if (action === 'list') {
-      const [areas, seats] = await Promise.all([
+      const [floors, areas, seats] = await Promise.all([
+        db.collection(COL.FLOORS).limit(100).get().catch(() => ({ data: [] })),
         db.collection(COL.AREAS).limit(100).get(),
         db.collection(COL.SEATS).limit(500).get()
       ])
-      return ok({ areas: areas.data || [], seats: seats.data || [] })
+      const floorMap = {}
+      ;(floors.data || []).forEach((f) => { floorMap[f._id] = f })
+      const decoratedAreas = (areas.data || []).map((a) => Object.assign({}, a, {
+        floorName: floorMap[a.floorId] ? floorMap[a.floorId].name : (a.floor || '未分层')
+      }))
+      return ok({ floors: floors.data || [], areas: decoratedAreas, seats: seats.data || [] })
     }
 
     if (action === 'saveArea') {
@@ -92,9 +98,19 @@ exports.main = async (event) => {
       const exist = await db.collection(COL.AREAS).where({ name }).count()
       if (exist.total > 0) return fail('RULE_INVALID', '同名分区已存在')
       const count = await db.collection(COL.AREAS).count()
+      let floorId = String(event.floorId || '').trim()
+      let floorName = ''
+      if (floorId) {
+        const floorRes = await db.collection(COL.FLOORS).doc(floorId).get().catch(() => null)
+        if (!floorRes || !floorRes.data) return fail('NOT_FOUND', '所属楼层不存在')
+        floorName = floorRes.data.name
+      }
       const doc = {
         code: 'AREA-' + Date.now().toString().slice(-6),
-        name, floor: String(event.floor || '').trim().slice(0, 40),
+        name, floor: floorName || String(event.floor || '').trim().slice(0, 40),
+        floorId, floorName,
+        prefix: String(event.prefix || '').trim().slice(0, 8).toUpperCase(),
+        seatCount: 0,
         description: String(event.description || '').trim().slice(0, 120),
         sort: count.total + 1, enabled: true, createdAt: now
       }
