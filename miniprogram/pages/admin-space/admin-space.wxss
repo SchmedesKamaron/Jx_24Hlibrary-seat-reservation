@@ -1,0 +1,2 @@
+page { background: #F4F6F9; }
+.area-scroll { white-space: nowrap; width: 100%; }

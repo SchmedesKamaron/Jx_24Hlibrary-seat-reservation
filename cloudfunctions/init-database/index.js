@@ -6,7 +6,7 @@ const _ = db.command
 
 const TZ_OFFSET = 8 * 3600000 // 统一按北京时间（UTC+8）计算，云函数运行在 UTC
 const COL = {
-  AREAS: 'areas', SEATS: 'seats', RESERVATIONS: 'reservations',
+  FLOORS: 'floors', AREAS: 'areas', SEATS: 'seats', RESERVATIONS: 'reservations',
   USERS: 'users', RULES: 'rules', NOTICES: 'notices',
   VIOLATIONS: 'violations', LOGS: 'operationLogs'
 }
@@ -82,13 +82,27 @@ exports.main = async (event) => {
     }
 
     const created = []
-    const collections = ['areas', 'seats', 'reservations', 'users', 'rules', 'notices', 'violations', 'operationLogs', 'seatSlotLocks', 'dailyBookingCounters']
+    const collections = ['floors', 'areas', 'seats', 'reservations', 'users', 'rules', 'notices', 'violations', 'operationLogs', 'seatSlotLocks', 'dailyBookingCounters']
     for (const name of collections) {
       try { await db.createCollection(name); created.push(name) } catch (e) { /* 已存在 */ }
     }
 
     const now = Date.now()
-    const result = { createdCollections: created, rules: 0, areas: 0, seats: 0, notices: 0 }
+    const result = { createdCollections: created, rules: 0, floors: 0, areas: 0, seats: 0, notices: 0 }
+
+    // 示例楼层（幂等）
+    const floorDefs = [
+      { code: 'FLOOR-1', name: '一层', sort: 1 },
+      { code: 'FLOOR-2', name: '二层', sort: 2 }
+    ]
+    const floorIds = {}
+    for (const f of floorDefs) {
+      const exist = await db.collection(COL.FLOORS).where({ code: f.code }).limit(1).get()
+      if (exist.data.length) { floorIds[f.code] = exist.data[0]._id; continue }
+      const added = await db.collection(COL.FLOORS).add({ data: Object.assign({ enabled: true, createdAt: now }, f) })
+      floorIds[f.code] = added._id
+      result.floors++
+    }
 
     // 默认规则（与馆内现行制度衔接）
     const ruleRes = await db.collection(COL.RULES).where({ key: 'default' }).limit(1).get()
@@ -102,16 +116,25 @@ exports.main = async (event) => {
       result.rules = 1
     }
 
-    // 示例分区
+    // 示例自习室（沿用 areas 集合，新增楼层关联与座位配置）
     const areaDefs = [
-      { code: 'AREA-A', name: '一层静音阅览区', floor: '一层东侧', description: '静音区，配备独立电源与台灯', sort: 1 },
-      { code: 'AREA-B', name: '二层综合阅览区', floor: '二层南侧', description: '普通阅览席位，靠近期刊架', sort: 2 },
-      { code: 'AREA-C', name: '24 小时自助区', floor: '一层西侧', description: '全天候开放，现场号牌取座席位较多', sort: 3 }
+      { code: 'AREA-A', name: '一层静音阅览区', floor: '一层', floorId: floorIds['FLOOR-1'], prefix: 'A', seatCount: 12, description: '静音区，配备独立电源与台灯', sort: 1, power: true, nearWindow: false, quiet: true },
+      { code: 'AREA-B', name: '二层综合阅览区', floor: '二层', floorId: floorIds['FLOOR-2'], prefix: 'B', seatCount: 10, description: '普通阅览席位，靠近期刊架', sort: 2, power: true, nearWindow: true, quiet: false },
+      { code: 'AREA-C', name: '24 小时自助区', floor: '一层', floorId: floorIds['FLOOR-1'], prefix: 'C', seatCount: 8, description: '全天候开放，现场号牌取座席位较多', sort: 3, power: false, nearWindow: false, quiet: false }
     ]
     const areaIds = {}
     for (const a of areaDefs) {
       const exist = await db.collection(COL.AREAS).where({ code: a.code }).limit(1).get()
-      if (exist.data.length) { areaIds[a.code] = exist.data[0]._id; continue }
+      if (exist.data.length) {
+        areaIds[a.code] = exist.data[0]._id
+        // 旧数据兼容：补齐楼层与座位配置字段，不覆盖已有业务数据
+        const patch = {}
+        if (!exist.data[0].floorId) patch.floorId = a.floorId
+        if (!exist.data[0].prefix) patch.prefix = a.prefix
+        if (exist.data[0].seatCount === undefined) patch.seatCount = a.seatCount
+        if (Object.keys(patch).length) await db.collection(COL.AREAS).doc(exist.data[0]._id).update({ data: patch })
+        continue
+      }
       const added = await db.collection(COL.AREAS).add({ data: Object.assign({ enabled: true, createdAt: now }, a) })
       areaIds[a.code] = added._id
       result.areas++
@@ -133,6 +156,7 @@ exports.main = async (event) => {
         await db.collection(COL.SEATS).add({
           data: {
             code, areaId, areaName: areaRes.data.name, floor: areaRes.data.floor,
+            floorId: areaRes.data.floorId || '',
             status: 'free', power: def.power, nearWindow: def.nearWindow, quiet: def.quiet,
             note: '', currentReservationId: '', createdAt: now, updatedAt: now
           }

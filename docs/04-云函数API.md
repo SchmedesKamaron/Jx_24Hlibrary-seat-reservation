@@ -34,8 +34,9 @@
 
 ### `seat-overview`
 - 入参：`{}`
-- 返回：`{ areas, seats, stats, rules, notices, pagination, updatedAt }`；服务端分页读取全量座位，统计不受单次查询上限影响。
-- `stats`：`total / free / reserved / occupied / temporary / walkIn / maintenance / freeRate / areaCount`
+- 返回：`{ floors, areas, seats, stats, rules, notices, pagination, updatedAt }`；服务端分页读取全量座位，统计不受单次查询上限影响。
+- `floors`：`{ _id, name, sort, roomCount, seatCount }`；`areas` 含 `floorId` / `floorName`，读者端按楼层 → 自习室分组展示。
+- `stats`：`total / free / reserved / occupied / temporary / walkIn / maintenance / freeRate / areaCount / floorCount`
 
 ### `reservation-create`
 - 入参：`{ seatId, date: 'YYYY-MM-DD', startMinutes: 540, endMinutes: 660, requestId? }`
@@ -62,11 +63,25 @@
 
 ## 管理端函数
 
+### `admin-space`
+楼层 / 自习室 / 座位数配置管理，需管理员权限。
+
+| action | 入参 | 返回 |
+| --- | --- | --- |
+| `list` | — | `{ floors, rooms, unassigned, seats }`（含 roomCount / seatCount / actualCount / needSync 统计） |
+| `saveFloor` | `_id?, name, sort?` | `{ _id }` |
+| `removeFloor` | `_id` | `{ removed: true }`（楼层下有自习室时拒绝） |
+| `saveRoom` | `_id?, name, floorId, prefix, seatCount, description?, power?, nearWindow?, quiet?` | `{ _id, sync }`（保存后自动同步座位） |
+| `syncSeats` | `_id` | `{ sync }`（按配置补齐 / 清理座位） |
+| `removeRoom` | `_id` | `{ removed, seatsRemoved }` |
+
+`sync` 返回 `{ created, removed, keptDueToReservation, conflicts, target }`。减少座位数时仅删除无进行中预约的座位；有预约的座位保留。全馆座位编号唯一，编号冲突会跳过并在 `conflicts` 中提示。旧版未配置前缀且有座位时禁止直接同步，需先编辑填写前缀与座位数。
+
 ### `admin-seat`
 | action | 入参 | 返回 |
 | --- | --- | --- |
-| `list` | — | `{ areas, seats }` |
-| `saveArea` | `name, floor, description` | `{ _id }` |
+| `list` | — | `{ floors, areas, seats }` |
+| `saveArea` | `name, floor?, floorId?, prefix?, description` | `{ _id }` |
 | `saveSeat` | `_id?, code, areaId, status, power, nearWindow, quiet, note` | `{ _id, updated? }` |
 | `batchCreate` | `areaId, prefix, count, startNo, power, nearWindow, quiet` | `{ created }` |
 | `removeSeat` | `_id` | `{ removed: true }` |

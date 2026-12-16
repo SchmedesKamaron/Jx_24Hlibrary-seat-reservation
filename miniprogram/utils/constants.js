@@ -61,6 +61,7 @@ const CLOUD_FUNCTIONS = {
   FINISH_SEAT: 'finish-seat',
   MY_RESERVATIONS: 'my-reservations',
   ADMIN_SEAT: 'admin-seat',
+  ADMIN_SPACE: 'admin-space',
   ADMIN_ORDER: 'admin-order',
   ADMIN_STATS: 'admin-stats',
   ADMIN_RULES: 'admin-rules',

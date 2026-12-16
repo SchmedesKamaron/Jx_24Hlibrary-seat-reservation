@@ -29,6 +29,7 @@ Page({
           groups.push({
             key: 'admin', title: '馆员工作台', items: [
               { key: 'admin', icon: '⚙', text: '管理者端（数据看板）', badge: '馆员' },
+              { key: 'admin-space', icon: '▤', text: '楼层与自习室配置' },
               { key: 'admin-seats', icon: '▣', text: '座位与分区管理' },
               { key: 'admin-orders', icon: '≡', text: '预约订单与巡查' },
               { key: 'admin-rules', icon: '☷', text: '预约规则配置' }
@@ -67,6 +68,7 @@ Page({
         })
         break
       case 'admin': wx.navigateTo({ url: '/pages/admin/admin' }); break
+      case 'admin-space': wx.navigateTo({ url: '/pages/admin-space/admin-space' }); break
       case 'admin-seats': wx.navigateTo({ url: '/pages/admin-seats/admin-seats' }); break
       case 'admin-orders': wx.navigateTo({ url: '/pages/admin-orders/admin-orders' }); break
       case 'admin-rules': wx.navigateTo({ url: '/pages/admin-rules/admin-rules' }); break

@@ -57,6 +57,7 @@
     <view class="card">
       <view class="card-title" style="margin-bottom:20rpx">功能板块</view>
       <view class="admin-nav">
+        <view class="admin-nav-item" bindtap="go" data-url="/pages/admin-space/admin-space"><text class="admin-nav-icon">▤</text>楼层与自习室</view>
         <view class="admin-nav-item" bindtap="go" data-url="/pages/admin-seats/admin-seats"><text class="admin-nav-icon">▣</text>座位管理</view>
         <view class="admin-nav-item" bindtap="go" data-url="/pages/admin-orders/admin-orders"><text class="admin-nav-icon">≡</text>预约订单</view>
         <view class="admin-nav-item" bindtap="go" data-url="/pages/admin-patrol/admin-patrol"><text class="admin-nav-icon">◷</text>暂离巡查</view>

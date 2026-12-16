@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "楼层与自习室配置",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "state-view": "../../components/state-view/state-view"
+  }
+}
